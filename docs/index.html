@@ -66,30 +66,27 @@ async function ouvrirCam() {
         const s = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}});
         const v = document.getElementById('vid'); v.srcObject = s;
         document.getElementById('camBox').style.display = 'block';
-        r.innerText = 'Scan auto actif : vise le Pi-Code...';
+        r.innerText = 'Scan auto actif : place le carre au centre...';
         const lp = setInterval(async () => {
             if (v.readyState < 2) return;
             const cv = document.getElementById('cv'), sz = Math.min(v.videoWidth, v.videoHeight);
-            for (const z of Array.of(0.95, 0.75, 0.55)) {
+            for (const z of Array.of(0.85, 0.65, 0.45)) {
                 const sub = Math.floor(sz * z); cv.width = sub; cv.height = sub;
                 cv.getContext('2d').drawImage(v, (v.videoWidth-sub)/2, (v.videoHeight-sub)/2, sub, sub, 0, 0, sub, sub);
                 const m = await analyserCanvas(cv);
                 if (m) { clearInterval(lp); s.getTracks().forEach(x => x.stop()); document.getElementById('camBox').style.display = 'none'; afficherMsg(m); break; }
             }
-        }, 450);
+        }, 350);
     } catch(e) { r.innerText = 'Camera : ' + e.message; }
 }
 async function analyserCanvas(cv) {
     const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, d = ctx.getImageData(0,0,W,H).data;
-    const avgPx = (cx, cy) => {
-        let r=0, g=0, b=0, n=0;
-        for (let dy=-2; dy<=2; dy++) for (let dx=-2; dx<=2; dx++) {
-            const x=Math.min(W-1,Math.max(0,cx+dx)), y=Math.min(H-1,Math.max(0,cy+dy)), i=(y*W+x)*4;
-            r+=d.at(i); g+=d.at(i+1); b+=d.at(i+2); n++;
-        }
-        return {r:r/n, g:g/n, b:b/n};
-    };
-    const px = (r, c, s) => avgPx(Math.floor((c+0.5)*W/s), Math.floor((r+0.5)*H/s));
+    const isSat = (i) => { const r=d.at(i), g=d.at(i+1), b=d.at(i+2); return (Math.max(r,g,b)-Math.min(r,g,b) > 45) || (Math.max(r,g,b) < 65); };
+    let x0=W, y0=H, x1=0, y1=0;
+    for (let y=4; y<H-4; y+=2) for (let x=4; x<W-4; x+=2) { const i=(y*W+x)*4; if (isSat(i)) { if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
+    if (x1-x0 < 30 || y1-y0 < 30) { x0=0; y0=0; x1=W; y1=H; }
+    const w=x1-x0, h=y1-y0;
+    const px = (r, c, s) => { const cx=Math.floor(x0+(c+0.5)*w/s), cy=Math.floor(y0+(r+0.5)*h/s), i=(cy*W+cx)*4; return {r:d.at(i),g:d.at(i+1),b:d.at(i+2)}; };
     for (let side=8; side<=24; side+=2) {
         const ref = Array.of(px(0,0,side), px(0,side-1,side), px(side-1,0,side), px(side-1,side-1,side)), bits = new Array();
         for (let r=0; r<side; r++) for (let c=0; c<side; c++) {
@@ -103,17 +100,17 @@ async function analyserCanvas(cv) {
     }
     return null;
 }
-async function capturerCam() { const v=document.getElementById('vid'), cv=document.getElementById('cv'), sz=Math.min(v.videoWidth,v.videoHeight); cv.width=sz; cv.height=sz; cv.getContext('2d').drawImage(v,(v.videoWidth-sz)/2,(v.videoHeight-sz)/2,sz,sz,0,0,sz,sz); afficherMsg(await analyserCanvas(cv)); }
-async function decoderWavBuffer(bufAudio) {
-    const sr = bufAudio.sampleRate, ch = bufAudio.getChannelData(0), pSync = Math.floor(sr*0.25), pNote = Math.floor(sr*0.11), notes = new Array();
+async function capturerCam() {}
+async function decoderWavBuffer(buf) {
+    const sr = buf.sampleRate, ch = buf.getChannelData(0), pSync = Math.floor(sr*0.25), pNote = Math.floor(sr*0.11), notes = new Array();
     for (let i=0; i<40; i++) {
-        const deb = pSync + i*pNote + Math.floor(pNote*0.2), fin = pSync + (i+1)*pNote - Math.floor(pNote*0.2), N = fin - deb;
-        if (fin >= ch.length) break;
+        const deb = pSync + i*pNote + Math.floor(pNote*0.2), N = Math.floor(pNote*0.6);
+        if (deb + N >= ch.length) break;
         let bestN = 0, maxMag = -1;
         for (let fIdx=0; fIdx<8; fIdx++) {
-            const w = 2 * Math.PI * FREQS.at(fIdx) / sr; let re=0, im=0;
+            const w = 2*Math.PI*FREQS.at(fIdx)/sr; let re=0, im=0;
             for (let n=0; n<N; n++) { re += ch.at(deb+n)*Math.cos(w*n); im -= ch.at(deb+n)*Math.sin(w*n); }
-            const mag = re*re + im*im; if (mag > maxMag) { maxMag = mag; bestN = fIdx; }
+            if (re*re + im*im > maxMag) { maxMag = re*re + im*im; bestN = fIdx; }
         }
         notes.push(bestN);
     }
@@ -126,49 +123,41 @@ async function ecouterMic() {
     const r = document.getElementById('res');
     try {
         const st = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-        r.innerText = 'Ecoute active : lance le son sur ton PC...';
+        r.innerText = 'Micro pret : lance le son sur ton PC...';
         const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC();
-        const src = ctx.createMediaStreamSource(st), an = ctx.createAnalyser(); an.fftSize = 2048; src.connect(an);
-        const buf = new Float32Array(an.fftSize);
-        const waitSync = setInterval(() => {
-            an.getFloatFrequencyData(buf); let mx=-100, ix=0;
-            for(let i=5;i<250;i++) if(buf.at(i)>mx){mx=buf.at(i);ix=i;}
-            const fq = ix * ctx.sampleRate / an.fftSize;
-            if (fq > 780 && fq < 980 && mx > -65) {
-                clearInterval(waitSync); r.innerText = 'Signal 880Hz capte ! Enregistrement 5.2s...';
-                const rec = new MediaRecorder(st), chunks = new Array();
-                rec.ondataavailable = e => chunks.push(e.data);
-                rec.onstop = async () => {
-                    st.getTracks().forEach(x => x.stop()); r.innerText = 'Alignement et decryptage...';
-                    const audioBuf = await ctx.decodeAudioData(await new Blob(chunks).arrayBuffer());
-                    const sr = audioBuf.sampleRate, ch = audioBuf.getChannelData(0), pNote = Math.floor(sr*0.11);
-                    let offset = 0;
-                    for (let s = 0; s < Math.floor(sr*0.4); s += Math.floor(sr*0.01)) {
-                        let e880 = 0; const w = 2*Math.PI*880/sr;
-                        for (let k=0; k<Math.floor(sr*0.02); k++) e880 += Math.abs(ch.at(s+k)*Math.cos(w*k));
-                        if (e880 > 0.5) offset = s + Math.floor(sr*0.02);
-                    }
-                    const notes = new Array();
+        const src = ctx.createMediaStreamSource(st), proc = ctx.createScriptProcessor(2048, 1, 1);
+        const pcm = new Array(); let started = false, syncCount = 0;
+        proc.onaudioprocess = async (e) => {
+            const inp = e.inputBuffer.getChannelData(0);
+            if (!started) {
+                let e880 = 0; const w = 2*Math.PI*880/ctx.sampleRate;
+                for (let n=0; n<inp.length; n++) e880 += inp.at(n)*Math.cos(w*n);
+                if (Math.abs(e880) > 4.0) { syncCount++; if (syncCount >= 2) { started = true; r.innerText = 'Signal 880Hz verrouille ! Capture brute...'; } }
+            } else {
+                for (let n=0; n<inp.length; n++) pcm.push(inp.at(n));
+                if (pcm.length >= ctx.sampleRate * 4.55) {
+                    proc.disconnect(); src.disconnect(); st.getTracks().forEach(x => x.stop());
+                    r.innerText = 'Analyse frequences brutes...';
+                    const sr = ctx.sampleRate, pNote = Math.floor(sr*0.11), notes = new Array();
                     for (let i=0; i<40; i++) {
-                        const deb = offset + i*pNote + Math.floor(pNote*0.25), N = Math.floor(pNote*0.5);
-                        if (deb + N >= ch.length) break;
+                        const deb = Math.floor(sr*0.08) + i*pNote + Math.floor(pNote*0.2), N = Math.floor(pNote*0.6);
                         let bestN = 0, maxMag = -1;
                         for (let fIdx=0; fIdx<8; fIdx++) {
                             const w = 2*Math.PI*FREQS.at(fIdx)/sr; let re=0, im=0;
-                            for (let n=0; n<N; n++) { re += ch.at(deb+n)*Math.cos(w*n); im -= ch.at(deb+n)*Math.sin(w*n); }
+                            for (let n=0; n<N; n++) { re += (pcm.at(deb+n)||0)*Math.cos(w*n); im -= (pcm.at(deb+n)||0)*Math.sin(w*n); }
                             if (re*re + im*im > maxMag) { maxMag = re*re + im*im; bestN = fIdx; }
                         }
                         notes.push(bestN);
                     }
-                    let v = 0n; for (let i=0; i<40; i++) v = (v << 3n) | BigInt(notes.at(i) || 0);
+                    let v = 0n; for (let i=0; i<40; i++) v = (v << 3n) | BigInt(notes.at(i));
                     const oct = new Array(); for (let i=14; i>=0; i--) oct.push(Number((v >> BigInt(i*8)) & 255n));
                     afficherMsg(await dec(oct, document.getElementById('mdp').value));
-                };
-                rec.start(); setTimeout(() => rec.stop(), 5200);
+                }
             }
-        }, 40);
+        };
+        src.connect(proc); proc.connect(ctx.destination);
     } catch(e) { r.innerText = 'Micro : ' + e.message; }
 }
 document.getElementById('fileImg').onchange=function(e){const f=e.target.files.item(0);if(!f)return;const im=new Image();im.onload=async function(){const cv=document.getElementById('cv');cv.width=im.width;cv.height=im.height;cv.getContext('2d').drawImage(im,0,0);afficherMsg(await analyserCanvas(cv));};im.src=URL.createObjectURL(f);};
-    document.getElementById('fileAud').onchange=async function(e){const f=e.target.files.item(0);if(!f)return;document.getElementById('res').innerText='⏳ Décodage du fichier audio...';const AC=window.AudioContext||window.webkitAudioContext;const ctx=new AC();const buf=await ctx.decodeAudioData(await f.arrayBuffer());afficherMsg(await decoderWavBuffer(buf));};
-    </script></body></html>
+document.getElementById('fileAud').onchange=async function(e){const f=e.target.files.item(0);if(!f)return;document.getElementById('res').innerText='Decodage audio...';const AC=window.AudioContext||window.webkitAudioContext;const ctx=new AC();const buf=await ctx.decodeAudioData(await f.arrayBuffer());afficherMsg(await decoderWavBuffer(buf));};
+</script></body></html>
