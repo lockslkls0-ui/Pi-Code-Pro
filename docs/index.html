@@ -61,8 +61,23 @@ async function chiffrerMobile() {
     jouerNotes(oct); res.innerText = '✅ Pi-Code cree (' + side + 'x' + side + ') + Melodie jouee !';
 }
 async function ouvrirCam() {
-    const res = document.getElementById('res');
-    try { const s = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment'}}); document.getElementById('vid').srcObject = s; document.getElementById('camBox').style.display = 'block'; document.getElementById('btnSnap').style.display = 'block'; res.innerText = '📷 Place le carré dans le cadre jaune'; } catch(e) { res.innerText = '⚠️ Caméra : ' + e.message; }
+    const r = document.getElementById('res');
+    try {
+        const s = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}});
+        const v = document.getElementById('vid'); v.srcObject = s;
+        document.getElementById('camBox').style.display = 'block';
+        r.innerText = 'Scan auto actif : vise le Pi-Code...';
+        const lp = setInterval(async () => {
+            if (v.readyState < 2) return;
+            const cv = document.getElementById('cv'), sz = Math.min(v.videoWidth, v.videoHeight);
+            for (const z of Array.of(0.95, 0.75, 0.55)) {
+                const sub = Math.floor(sz * z); cv.width = sub; cv.height = sub;
+                cv.getContext('2d').drawImage(v, (v.videoWidth-sub)/2, (v.videoHeight-sub)/2, sub, sub, 0, 0, sub, sub);
+                const m = await analyserCanvas(cv);
+                if (m) { clearInterval(lp); s.getTracks().forEach(x => x.stop()); document.getElementById('camBox').style.display = 'none'; afficherMsg(m); break; }
+            }
+        }, 450);
+    } catch(e) { r.innerText = 'Camera : ' + e.message; }
 }
 async function analyserCanvas(cv) {
     const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, d = ctx.getImageData(0,0,W,H).data;
@@ -103,8 +118,43 @@ async function decoderWavBuffer(bufAudio) {
     return await dec(oct, document.getElementById('mdp').value);
 }
 async function ecouterMic() {
-    const res = document.getElementById('res');
-    try { const st = await navigator.mediaDevices.getUserMedia({audio:true}); res.innerText = '🎧 Écoute du bip (880Hz)...'; const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC(), src = ctx.createMediaStreamSource(st), an = ctx.createAnalyser(); an.fftSize = 4096; src.connect(an); const buf = new Float32Array(an.fftSize); let go=false, notes=new Array(); const tm = setInterval(async()=>{ an.getFloatFrequencyData(buf); let mx=-100, ix=0; for(let i=10;i<300;i++) if(buf.at(i)>mx){mx=buf.at(i);ix=i;} const fq=ix*ctx.sampleRate/an.fftSize; if(!go && Math.abs(fq-880)<35 && mx>-55){go=true; res.innerText='🎵 Signal capté !';} else if(go && mx>-60){ let bn=0, md=999; FREQS.forEach((f,id)=>{if(Math.abs(f-fq)<md){md=Math.abs(f-fq);bn=id;}}); if(md<25) notes.push(bn); if(notes.length>=40){ clearInterval(tm); st.getTracks().forEach(t=>t.stop()); let v=0n; for(let i=0;i<40;i++) v=(v<<3n)|BigInt(notes.at(i)); const oct=new Array(); for(let i=14;i>=0;i--) oct.push(Number((v>>BigInt(i*8))&255n)); afficherMsg(await dec(oct, document.getElementById('mdp').value)); } } }, 110); } catch(e) { res.innerText = '⚠️ Micro : ' + e.message; }
+    const r = document.getElementById('res');
+    try {
+        const st = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+        r.innerText = 'En attente du bip de depart (880Hz)...';
+        const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC();
+        const src = ctx.createMediaStreamSource(st), an = ctx.createAnalyser(); an.fftSize = 4096; src.connect(an);
+        const buf = new Float32Array(an.fftSize);
+        const waitSync = setInterval(() => {
+            an.getFloatFrequencyData(buf); let mx=-100, ix=0;
+            for(let i=10;i<300;i++) if(buf.at(i)>mx){mx=buf.at(i);ix=i;}
+            if (Math.abs((ix * ctx.sampleRate / an.fftSize) - 880) < 40 && mx > -60) {
+                clearInterval(waitSync); r.innerText = 'Bip capte ! Enregistrement 4.5s...';
+                const rec = new MediaRecorder(st), chunks = new Array();
+                rec.ondataavailable = e => chunks.push(e.data);
+                rec.onstop = async () => {
+                    st.getTracks().forEach(x => x.stop()); r.innerText = 'Decryptage melodie...';
+                    const audioBuf = await ctx.decodeAudioData(await new Blob(chunks).arrayBuffer());
+                    const sr = audioBuf.sampleRate, ch = audioBuf.getChannelData(0), pNote = Math.floor(sr*0.11), notes = new Array();
+                    for (let i=0; i<40; i++) {
+                        const deb = Math.floor(sr*0.12) + i*pNote + Math.floor(pNote*0.2), fin = deb + Math.floor(pNote*0.6), N = fin - deb;
+                        if (fin >= ch.length) break;
+                        let bestN = 0, maxMag = -1;
+                        for (let fIdx=0; fIdx<8; fIdx++) {
+                            const w = 2 * Math.PI * FREQS.at(fIdx) / sr; let re=0, im=0;
+                            for (let n=0; n<N; n++) { re += ch.at(deb+n)*Math.cos(w*n); im -= ch.at(deb+n)*Math.sin(w*n); }
+                            if (re*re + im*im > maxMag) { maxMag = re*re + im*im; bestN = fIdx; }
+                        }
+                        notes.push(bestN);
+                    }
+                    let v = 0n; for (let i=0; i<40; i++) v = (v << 3n) | BigInt(notes.at(i) || 0);
+                    const oct = new Array(); for (let i=14; i>=0; i--) oct.push(Number((v >> BigInt(i*8)) & 255n));
+                    afficherMsg(await dec(oct, document.getElementById('mdp').value));
+                };
+                rec.start(); setTimeout(() => rec.stop(), 4550);
+            }
+        }, 60);
+    } catch(e) { r.innerText = 'Micro : ' + e.message; }
 }
 document.getElementById('fileImg').onchange=function(e){const f=e.target.files.item(0);if(!f)return;const im=new Image();im.onload=async function(){const cv=document.getElementById('cv');cv.width=im.width;cv.height=im.height;cv.getContext('2d').drawImage(im,0,0);afficherMsg(await analyserCanvas(cv));};im.src=URL.createObjectURL(f);};
     document.getElementById('fileAud').onchange=async function(e){const f=e.target.files.item(0);if(!f)return;document.getElementById('res').innerText='⏳ Décodage du fichier audio...';const AC=window.AudioContext||window.webkitAudioContext;const ctx=new AC();const buf=await ctx.decodeAudioData(await f.arrayBuffer());afficherMsg(await decoderWavBuffer(buf));};
