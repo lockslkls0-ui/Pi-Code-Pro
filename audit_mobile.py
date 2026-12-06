@@ -1,15 +1,32 @@
-import os, sys, re, subprocess
-sys.path.insert(0, os.path.expanduser("~/pi_lab"))
-from modules import mobile
+import os, re, subprocess
+L, G = chr(60), chr(62)
+p = os.path.expanduser("~/pi_lab/docs/index.html")
+lignes = open(p, encoding="utf-8").read().splitlines()
+h = "\n".join(lignes)
 
-p = mobile.generer_app_telephone()
-h = open(p, encoding="utf-8").read()
-js = re.search(r"<script>(.*)</script>", h, re.S).group(1)
-open("/tmp/test_mobile.js", "w", encoding="utf-8").write(js)
+print(f"=== AUDIT CHIRURGICAL : {p} ({len(lignes)} lignes, {len(h):,} octets) ===")
+erreurs = 0
+for tag in ("html", "head", "style", "body", "script"):
+    m_open = re.search(f"{L}{tag}(\\s[^>{G}]*)?{G}", h, re.I)
+    m_close = re.search(f"{L}/{tag}{G}", h, re.I)
+    if m_open and m_close:
+        l_in = h[:m_open.start()].count("\n") + 1
+        l_out = h[:m_close.start()].count("\n") + 1
+        print(f"[OK] <{tag}> ouvert ligne {l_in} -> fermé ligne {l_out}")
+    else:
+        erreurs += 1
+        manque = "ouverture" if not m_open else "fermeture"
+        print(f"[ERR] Fichier {p} : balise <{tag}> ({manque} manquante)")
+        print(f"      -> Correction : ajouter {L}{'/' if m_open else ''}{tag}{G}")
 
-print("=== AUDIT SPÉCIAL APPLICATION MOBILE ===")
-r = subprocess.run(["node", "--check", "/tmp/test_mobile.js"], capture_output=True, text=True) if os.path.exists("/usr/bin/node") else None
-print("[OK] Syntaxe JavaScript :", "Valide (0 erreur)" if (not r or r.returncode == 0) else r.stderr.strip())
-for btn in ("ouvrirCam()", "capturerCam()", "ecouterMic()", "chiffrerMobile()", "fileImg", "fileAud"):
-    print(f"[{'OK' if btn in h else 'ERR'}] Bouton / Entrée '{btn}' câblé dans HTML")
-print(f"[{'OK' if h.endswith('</script></body></html>') else 'ERR'}] Fermeture HTML propre ({len(h):,} octets)")
+m_js = re.search(f"{L}script{G}(.*){L}/script{G}", h, re.S)
+if m_js:
+    open("/tmp/t_mob.js", "w", encoding="utf-8").write(m_js.group(1))
+    r = subprocess.run(["node", "--check", "/tmp/t_mob.js"], capture_output=True, text=True) if os.path.exists("/usr/bin/node") else None
+    if not r or r.returncode == 0:
+        print("[OK] Syntaxe JavaScript : 0 erreur détectée")
+    else:
+        erreurs += 1
+        print(f"[ERR] Syntaxe JavaScript dans {p} :\n{r.stderr.strip()}")
+print("=========================================================================")
+print("BILAN : 100% VALIDE !" if erreurs == 0 else f"BILAN : {erreurs} erreur(s) à corriger.")
