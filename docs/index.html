@@ -148,7 +148,7 @@ async function analyserCanvas(cv, octx) {
             bits.push(best);
         }
         const oct = new Array(); for (let i=0; i+3<bits.length; i+=4) oct.push((bits.at(i)<<6)|(bits.at(i+1)<<4)|(bits.at(i+2)<<2)|bits.at(i+3));
-        const msg = await dec(oct, document.getElementById('mdp').value); if (msg) return msg;
+        document.getElementById('res').innerText = '⏳ Grille ' + side + 'x' + side + ' detectee : dechiffrement Pi+ADN...'; await new Promise(r => setTimeout(r, 20)); const msg = await dec(oct, document.getElementById('mdp').value); if (msg) return msg;
     }
     return null;
 }
