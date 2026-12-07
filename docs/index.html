@@ -13,7 +13,7 @@ async function genererGeneCle(mdp) {
     for (let i = 0; i < 48; i++) adn += BASES.at((bbpHex(pPi + i) ^ h512.at(i % 64)) & 3);
     return adn + "TGA";
 }
-async function getFlux(mdp, taille) {
+async function getFlux(mdp, taille, legacy=false) {
     const m = mdp || "PUBLIC";
     const enc = new TextEncoder().encode(m);
     const h256 = new Uint8Array(await crypto.subtle.digest("SHA-256", enc));
@@ -21,19 +21,22 @@ async function getFlux(mdp, taille) {
     const sel = new Uint8Array(16);
     for (let k = 0; k < 16; k++) sel.set(Uint8Array.of(bbpHex(pPi+k)*16 + bbpHex(pPi+k+16)), k);
     const adn = await genererGeneCle(m);
-    const keyMat = await crypto.subtle.importKey("raw", new TextEncoder().encode(m + ":" + adn), "PBKDF2", false, Array.of("deriveBits"));
+    const keyMat = await crypto.subtle.importKey("raw", new TextEncoder().encode(legacy ? m : (m + ":" + adn)), "PBKDF2", false, Array.of("deriveBits"));
     const bits = new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2", salt:sel, iterations:100000, hash:"SHA-512"}, keyMat, Math.max(32, taille)*8));
     return Array.from({length:taille}, (_, i) => (bits.at(i % bits.length) ^ (bbpHex(pPi + (i % 32)) * 17) ^ (i * 13)) % 256);
 }
-async function dec(oct, m) {
-    if (oct.length < 4) return null;
-    const fl = await getFlux(m, oct.length);
+async function decMode(oct, m, legacy) {
+    const fl = await getFlux(m, oct.length, legacy);
     const cl = oct.map((b, i) => b ^ fl.at(i));
     const ln = (cl.at(0) << 8) | cl.at(1);
     if (ln <= 0 || ln > cl.length - 3) return null;
     let s = 0; for (let i = 0; i < ln; i++) s = (s + cl.at(2 + i)) % 256;
     if (s !== cl.at(2 + ln)) return null;
     return new TextDecoder().decode(new Uint8Array(cl.slice(2, 2 + ln)));
+}
+async function dec(oct, m) {
+    if (oct.length < 4) return null;
+    return (await decMode(oct, m, false)) || (await decMode(oct, m, true));
 }
 function afficherMsg(msg) {
     const res = document.getElementById('res');
@@ -70,7 +73,7 @@ async function chiffrerMobile() {
         ctx.fillStyle = COLS.at(idx); ctx.fillRect(30 + c*30, 30 + r*30, 30, 30);
     }
     const dl = document.getElementById('dlLink'); dl.href = cv.toDataURL('image/png'); dl.style.display = 'block';
-    jouerNotes(oct); res.innerText = '✅ Pi-Code cree (' + side + 'x' + side + ') + Melodie jouee !';
+    jouerNotes(oct); const adn = await genererGeneCle(document.getElementById('mdp').value); res.innerText = '✅ Pi-Code (' + side + 'x' + side + ') + Son | ADN: ' + adn.slice(0,18) + '...';
 }
 async function ouvrirCam() {
     const r = document.getElementById('res');
