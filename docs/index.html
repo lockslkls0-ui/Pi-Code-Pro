@@ -2,7 +2,7 @@
 <button type='button' style='width:auto;padding:6px 12px;background:#334155;color:#fff;font-size:13px' onclick='setLang("fr")'>FR</button>
 <button type='button' style='width:auto;padding:6px 12px;background:#334155;color:#fff;font-size:13px' onclick='setLang("en")'>EN</button>
 <button type='button' style='width:auto;padding:6px 12px;background:#334155;color:#fff;font-size:13px' onclick='setLang("es")'>ES</button>
-</div><h2>Pi-Code Studio Mobile</h2><div class='card'><input type='password' id='mdp' placeholder='Mot de passe (vide si public)'><button type='button' class='cam' onclick='ouvrirCam()'>1. Ouvrir Camera</button><button type='button' class='gen' id='btnSnap' style='display:none' onclick='capturerCam()'>2. Prendre la Photo & Decoder</button><div id='camBox'><video id='vid' autoplay playsinline muted></video></div><label>Importer Image Pi-Code (.png)<input type='file' accept='image/*' id='fileImg' style='display:none'></label><label class='aud'>Importer Audio Pi-Code (.wav)<input type='file' accept='audio/*' id='fileAud' style='display:none'></label><button type='button' class='mic' onclick='ecouterMic()'>Ecouter Melodie au Micro</button><div id='res'>Pret : mode hors-ligne actif</div><button type='button' style='background:#334155;color:#cbd5e1;font-size:13px;padding:8px' onclick='effacerMemoire()'>Effacer Ecran (Zero Trace)</button><button type='button' id='btnRetry' class='gen' style='display:none' onclick='relancerScan()'>Relancer le Decodage (Meme Image / Son)</button><hr style='border-color:#334155'><textarea id='msgIn' rows='2' maxlength='500' placeholder='Message ou lien web (jusqu a 500 car.)'></textarea><button type='button' class='gen' onclick='chiffrerMobile()'>Generer Pi-Code + Son</button><canvas id='cvOut' style='display:none;margin:10px auto;max-width:100%;border-radius:8px'></canvas><button type='button' id='btnSharePng' style='display:none;background:#22c55e;color:#0f172a;font-weight:bold' onclick='partagerFichier("png")'>Partager / Sauver Image (.png)</button><button type='button' id='btnShareWav' style='display:none;background:#f43f5e;color:#fff;font-weight:bold' onclick='partagerFichier("wav")'>Partager / Sauver Audio (.wav)</button></div><canvas id='cv' style='display:none'></canvas><script>const COLS = Array.of("#0f172a", "#06b6d4", "#f43f5e", "#facc15");
+</div><h2>Pi-Code Studio Mobile</h2><div class='card'><input type='password' id='mdp' placeholder='Mot de passe (vide si public)'><button type='button' class='cam' onclick='ouvrirCam()'>1. Ouvrir Camera</button><button type='button' class='gen' id='btnSnap' style='display:none' onclick='capturerCam()'>2. Prendre la Photo & Decoder</button><div id='camBox'><video id='vid' autoplay playsinline muted></video></div><label>Importer Image Pi-Code (.png)<input type='file' accept='image/*' id='fileImg' style='display:none'></label><label class='aud'>Importer Audio Pi-Code (.wav)<input type='file' accept='audio/*' id='fileAud' style='display:none'></label><button type='button' class='mic' onclick='ecouterMic()'>Ecouter Melodie au Micro</button><div id='res'>Pret : mode hors-ligne actif</div><button type='button' style='background:#334155;color:#cbd5e1;font-size:13px;padding:8px' onclick='effacerMemoire()'>Effacer Ecran (Zero Trace)</button><button type='button' id='btnRetry' class='gen' style='display:none' onclick='relancerScan()'>Relancer le Decodage (Meme Image / Son)</button><hr style='border-color:#334155'><textarea id='msgIn' rows='2' maxlength='500' placeholder='Message ou lien web (jusqu a 500 car.)'></textarea><button type='button' class='gen' onclick='chiffrerMobile()'>Generer Pi-Code + Son</button><canvas id='cvOut' style='display:none;margin:10px auto;max-width:100%;border-radius:8px'></canvas><button type='button' id='btnSharePng' style='display:none;background:#22c55e;color:#0f172a;font-weight:bold' onclick='partagerFichier("png")'>Partager / Sauver Image (.png)</button><button type='button' id='btnShareWav' style='display:none;background:#f43f5e;color:#fff;font-weight:bold' onclick='partagerFichier("wav")'>Partager / Sauver Audio (.wav)</button><button type='button' style='background:#8b5cf6;color:#fff;font-weight:bold;font-size:14px' onclick='exporterAppSurvie()'>Exporter l App Complete (.html) via Bluetooth / USB</button></div><canvas id='cv' style='display:none'></canvas><script>const COLS = Array.of("#0f172a", "#06b6d4", "#f43f5e", "#facc15");
 const FREQS = Array.of(261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25);
 function modPow(b, e, m) { let r = 1n, base = BigInt(b) % BigInt(m), exp = BigInt(e), mod = BigInt(m); while (exp > 0n) { if (exp & 1n) r = (r * base) % mod; exp >>= 1n; base = (base * base) % mod; } return Number(r); }
 function bbpHex(n) {
@@ -180,7 +180,7 @@ async function partagerFichier(kind) {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
 }
-async function relancerScan() {
+async function relancerScan() { if (window._lastSource === 'mic' && window._stopMicNow) { const fn = window._stopMicNow; window._stopMicNow = null; await fn(); return; }
     const r = document.getElementById('res');
     if (window._lastSource === 'img') {
         r.innerText = 'Nouvelle lecture de l image...';
@@ -214,7 +214,7 @@ async function ecouterMic() {
     const r = document.getElementById('res'), F4 = Array.of(600, 1000, 1400, 1800);
     try {
         const st = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-        r.innerText = 'Micro actif : lance le son sur ton PC...';
+        r.innerText = 'Micro actif : lance le son (ou clic Relancer pour decoder)'; document.getElementById('btnRetry').style.display='block'; window._lastSource='mic';
         const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC();
         const src = ctx.createMediaStreamSource(st), an = ctx.createAnalyser(); an.fftSize = 2048; src.connect(an);
         const buf = new Float32Array(an.fftSize); let started = false, hits = 0;
@@ -230,12 +230,15 @@ async function ecouterMic() {
                     proc.onaudioprocess = async (e) => {
                         const inp = e.inputBuffer.getChannelData(0);
                         for (let n=0; n<inp.length; n++) pcm.push(inp.at(n));
-                        r.innerText = 'Enregistrement : ' + Math.min(100, Math.round(pcm.length / (ctx.sampleRate * 8.55) * 100)) + '%';
-                        if (pcm.length >= ctx.sampleRate * 8.55) {
+                        const sec = (pcm.length / ctx.sampleRate).toFixed(1);
+                        r.innerText = 'Ecoute radio/micro : ' + sec + 's (clique sur Relancer pour stopper)';
+                        window._stopMicNow = async () => {
                             proc.disconnect(); src.disconnect(); st.getTracks().forEach(x => x.stop());
                             const sr = ctx.sampleRate, pNote = Math.floor(sr*0.14), notes = new Array();
-                            for (let i=0; i<60; i++) {
+                            const maxN = Math.floor((pcm.length - Math.floor(sr*0.12)) / pNote);
+                            for (let i=0; i<maxN; i++) {
                                 const deb = Math.floor(sr*0.12) + i*pNote + Math.floor(pNote*0.15), N = Math.floor(pNote*0.7);
+                                if (deb + N >= pcm.length) break;
                                 let bestN = 0, maxMag = -1;
                                 for (let fIdx=0; fIdx<4; fIdx++) {
                                     const w = 2*Math.PI*F4.at(fIdx)/sr; let re=0, im=0;
@@ -245,9 +248,10 @@ async function ecouterMic() {
                                 notes.push(bestN);
                             }
                             const oct = new Array();
-                            for (let i=0; i<15; i++) oct.push((notes.at(i*4)<<6)|(notes.at(i*4+1)<<4)|(notes.at(i*4+2)<<2)|notes.at(i*4+3));
+                            for (let i=0; i+3<notes.length; i+=4) oct.push((notes.at(i)<<6)|(notes.at(i+1)<<4)|(notes.at(i+2)<<2)|notes.at(i+3));
                             afficherMsg(await dec(oct, document.getElementById('mdp').value));
-                        }
+                        };
+                        if (pcm.length >= ctx.sampleRate * 18.0) window._stopMicNow();
                     };
                     src.connect(proc); proc.connect(ctx.destination);
                 }
@@ -267,6 +271,16 @@ function effacerMemoire() {
     document.getElementById('btnShareWav').style.display = 'none';
     document.getElementById('btnRetry').style.display = 'none';
     window._lastPng = null; window._lastWav = null;
+}
+async function exporterAppSurvie() {
+    const htmlSrc = '<!DOCTYPE html>' + document.documentElement.outerHTML;
+    const blob = new Blob([htmlSrc], {type: 'text/html'});
+    const file = new File([blob], 'PiCode_Survie_Offline.html', {type: 'text/html'});
+    if (navigator.canShare && navigator.canShare({files: [file]})) {
+        try { await navigator.share({files: [file], title: 'Pi-Code App Offline'}); return; } catch(e) {}
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'PiCode_Survie_Offline.html';
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
 }
 if ('serviceWorker' in navigator) { navigator.serviceWorker.register('./sw.js').catch(()=>{}); }
 const I18N = {
