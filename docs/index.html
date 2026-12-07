@@ -86,27 +86,33 @@ async function analyserCanvas(cv) {
 async function capturerCam() {}
 async function ecouterMic() {
     const r = document.getElementById('res');
+    const FA = Array.of(261.63, 293.66, 329.63, 392.00, 440.00, 493.88, 523.25, 587.33);
+    const FB = Array.of(659.25, 739.99, 783.99, 880.00, 987.77, 1046.50, 1174.66, 1318.51);
     try {
         const st = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-        r.innerText = 'Micro pret : lance TEST_AIR.wav sur ton PC...';
         const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC();
-        const src = ctx.createMediaStreamSource(st), an = ctx.createAnalyser(); an.fftSize = 2048; src.connect(an);
+        const src = ctx.createMediaStreamSource(st), an = ctx.createAnalyser(); an.fftSize = 4096; src.connect(an);
         const buf = new Float32Array(an.fftSize);
-        let stage = 0, notes = new Array(), lockNote = false;
+        let stage = 0, notes = new Array(), stableCount = 0, lastCandidate = -1;
         const tm = setInterval(async () => {
             an.getFloatFrequencyData(buf); let mx=-100, ix=0;
-            for(let i=5;i<220;i++) if(buf.at(i)>mx){mx=buf.at(i);ix=i;}
+            for(let i=15;i<350;i++) if(buf.at(i)>mx){mx=buf.at(i);ix=i;}
             const fq = ix * ctx.sampleRate / an.fftSize;
-            if (stage === 0 && Math.abs(fq - 880) < 45 && mx > -62) { stage = 1; r.innerText = 'Bip 1 (880Hz) OK...'; }
-            else if (stage === 1 && Math.abs(fq - 1046.5) < 45 && mx > -62) { stage = 2; r.innerText = 'Bip 2 (1046Hz) OK ! Lecture des 40 notes...'; }
-            else if (stage === 2) {
-                if (mx < -68) { lockNote = false; }
-                else if (!lockNote) {
-                    let bn = -1, md = 999;
-                    FREQS.forEach((f, id) => { if (Math.abs(f - fq) < md) { md = Math.abs(f - fq); bn = id; } });
-                    if (md < 22 && bn >= 0) {
-                        lockNote = true; notes.push(bn);
-                        r.innerText = 'Notes captees : ' + notes.length + ' / 40';
+            if (stage === 0) {
+                r.innerText = 'Micro actif (' + Math.round(fq) + 'Hz) : lance TEST_OCTAVE.wav...';
+                if (Math.abs(fq - 1568) < 55 && mx > -70) stage = 1;
+            } else if (stage === 1) {
+                r.innerText = 'Sync 1 OK (' + Math.round(fq) + 'Hz)...';
+                if (Math.abs(fq - 1760) < 55 && mx > -70) { stage = 2; r.innerText = 'Sync 2 OK ! Lecture notes...'; }
+            } else if (stage === 2) {
+                const gam = (notes.length % 2 === 0) ? FA : FB;
+                let bn = -1, md = 999;
+                gam.forEach((f, id) => { if (Math.abs(f - fq) < md) { md = Math.abs(f - fq); bn = id; } });
+                if (md < 28 && mx > -72) {
+                    if (bn === lastCandidate) { stableCount++; } else { lastCandidate = bn; stableCount = 1; }
+                    if (stableCount === 2) {
+                        notes.push(bn); stableCount = 0; lastCandidate = -1;
+                        r.innerText = 'Notes : ' + notes.length + '/40 (' + Math.round(fq) + 'Hz)';
                         if (notes.length >= 40) {
                             clearInterval(tm); st.getTracks().forEach(x => x.stop());
                             let v = 0n; for (let i=0; i<40; i++) v = (v << 3n) | BigInt(notes.at(i));
@@ -116,7 +122,7 @@ async function ecouterMic() {
                     }
                 }
             }
-        }, 25);
+        }, 35);
     } catch(e) { r.innerText = 'Micro : ' + e.message; }
 }
 const loadImg = async (f) => { if(!f)return; const im=new Image(); im.onload=async function(){const cv=document.getElementById('cv');cv.width=im.width;cv.height=im.height;cv.getContext('2d').drawImage(im,0,0);afficherMsg(await analyserCanvas(cv));}; im.src=URL.createObjectURL(f); };
