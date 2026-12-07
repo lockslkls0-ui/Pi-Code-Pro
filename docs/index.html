@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang='fr'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Pi-Code Mobile PRO</title><style>body{font-family:sans-serif;background:#0f172a;color:#f8fafc;text-align:center;padding:14px}.card{background:#1e293b;border-radius:16px;padding:16px;max-width:440px;margin:auto}input,textarea,button,label,a{display:block;width:92%;padding:12px;margin:8px auto;border-radius:10px;border:none;font-size:15px;box-sizing:border-box;text-decoration:none}input,textarea{background:#334155;color:#fff}button.gen{background:#facc15;color:#0f172a;font-weight:bold}button.cam,label{background:#06b6d4;color:#0f172a;font-weight:bold}button.mic,label.aud{background:#f43f5e;color:#fff;font-weight:bold}a{background:#22c55e;color:#0f172a;font-weight:bold}#camBox{position:relative;width:260px;height:260px;margin:10px auto;display:none;border:3px solid #facc15;border-radius:12px;overflow:hidden}video{width:100%;height:100%;object-fit:cover}#res{color:#facc15;font-weight:bold;margin-top:12px;word-break:break-word}</style></head><body><h2>Pi-Code Studio Mobile</h2><div class='card'><input type='password' id='mdp' placeholder='Mot de passe (vide si public)'><button type='button' class='cam' onclick='ouvrirCam()'>1. Ouvrir Camera</button><button type='button' class='gen' id='btnSnap' style='display:none' onclick='capturerCam()'>2. Prendre la Photo & Decoder</button><div id='camBox'><video id='vid' autoplay playsinline muted></video></div><button type='button' class='gen' id='btnSnap' style='display:none' onclick='capturerCam()'>Capturer et Decrypter</button><label>Importer Image Pi-Code (.png)<input type='file' accept='image/*' id='fileImg' style='display:none'></label><label class='aud'>Importer Audio Pi-Code (.wav)<input type='file' accept='audio/*' id='fileAud' style='display:none'></label><button type='button' class='mic' onclick='ecouterMic()'>Ecouter Melodie au Micro</button><div id='res'>Pret : choisis une action</div><hr style='border-color:#334155'><textarea id='msgIn' rows='2' maxlength='500' placeholder='Message ou lien web (jusqu a 500 car.)'></textarea><button type='button' class='gen' onclick='chiffrerMobile()'>Generer Pi-Code + Son</button><canvas id='cvOut' style='display:none;margin:10px auto;max-width:100%;border-radius:8px'></canvas><a id='dlLink' download='Mon_PiCode.png' style='display:none'>Enregistrer PNG</a></div><canvas id='cv' style='display:none'></canvas><script>const COLS = Array.of("#0f172a", "#06b6d4", "#f43f5e", "#facc15");
+<!DOCTYPE html><html lang='fr'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Pi-Code Mobile PRO</title><style>body{font-family:sans-serif;background:#0f172a;color:#f8fafc;text-align:center;padding:14px}.card{background:#1e293b;border-radius:16px;padding:16px;max-width:440px;margin:auto}input,textarea,button,label,a{display:block;width:92%;padding:12px;margin:8px auto;border-radius:10px;border:none;font-size:15px;box-sizing:border-box;text-decoration:none}input,textarea{background:#334155;color:#fff}button.gen{background:#facc15;color:#0f172a;font-weight:bold}button.cam,label{background:#06b6d4;color:#0f172a;font-weight:bold}button.mic,label.aud{background:#f43f5e;color:#fff;font-weight:bold}a{background:#22c55e;color:#0f172a;font-weight:bold}#camBox{position:relative;width:260px;height:260px;margin:10px auto;display:none;border:3px solid #facc15;border-radius:12px;overflow:hidden}video{width:100%;height:100%;object-fit:cover}#res{color:#facc15;font-weight:bold;margin-top:12px;word-break:break-word}</style></head><body><h2>Pi-Code Studio Mobile</h2><div class='card'><input type='password' id='mdp' placeholder='Mot de passe (vide si public)'><button type='button' class='cam' onclick='ouvrirCam()'>1. Ouvrir Camera</button><button type='button' class='gen' id='btnSnap' style='display:none' onclick='capturerCam()'>2. Prendre la Photo & Decoder</button><div id='camBox'><video id='vid' autoplay playsinline muted></video></div><label>Importer Image Pi-Code (.png)<input type='file' accept='image/*' id='fileImg' style='display:none'></label><label class='aud'>Importer Audio Pi-Code (.wav)<input type='file' accept='audio/*' id='fileAud' style='display:none'></label><button type='button' class='mic' onclick='ecouterMic()'>Ecouter Melodie au Micro</button><div id='res'>Pret : choisis une action</div><hr style='border-color:#334155'><textarea id='msgIn' rows='2' maxlength='500' placeholder='Message ou lien web (jusqu a 500 car.)'></textarea><button type='button' class='gen' onclick='chiffrerMobile()'>Generer Pi-Code + Son</button><canvas id='cvOut' style='display:none;margin:10px auto;max-width:100%;border-radius:8px'></canvas><a id='dlLink' download='Mon_PiCode.png' style='display:none'>Enregistrer PNG</a></div><canvas id='cv' style='display:none'></canvas><script>const COLS = Array.of("#0f172a", "#06b6d4", "#f43f5e", "#facc15");
 const FREQS = Array.of(261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25);
 function modPow(b, e, m) { let r = 1n, base = BigInt(b) % BigInt(m), exp = BigInt(e), mod = BigInt(m); while (exp > 0n) { if (exp & 1n) r = (r * base) % mod; exp >>= 1n; base = (base * base) % mod; } return Number(r); }
 function bbpHex(n) {
@@ -98,41 +98,43 @@ async function capturerCam() {
 }
 async function ecouterMic() {
     const r = document.getElementById('res');
-    const F8 = Array.of(700, 820, 940, 1060, 1180, 1620, 1780, 1940);
+    const F8 = Array.of(700, 850, 1000, 1150, 1300, 1450, 1600, 1750);
     try {
         const st = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
+        r.innerText = 'Micro pret : lance le son sur ton PC...';
         const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC();
-        const src = ctx.createMediaStreamSource(st), an = ctx.createAnalyser(); an.fftSize = 4096; src.connect(an);
-        const buf = new Float32Array(an.fftSize);
-        let stage = 0, notes = new Array(), waitClock = false;
-        const tm = setInterval(async () => {
-            an.getFloatFrequencyData(buf); let mx=-100, ix=0;
-            for(let i=40;i<420;i++) if(buf.at(i)>mx){mx=buf.at(i);ix=i;}
-            const fq = ix * ctx.sampleRate / an.fftSize;
-            if (stage === 0) {
-                r.innerText = 'Micro (' + Math.round(fq) + 'Hz) : lance TEST_CLOCK.wav...';
-                if (Math.abs(fq - 2300) < 60 && mx > -78) stage = 1;
-            } else if (stage === 1) {
-                if (Math.abs(fq - 2500) < 60 && mx > -78) { stage = 2; r.innerText = 'Sync OK ! Lecture horloge 1400Hz...'; }
-            } else if (stage === 2 && mx > -80) {
-                if (waitClock) {
-                    if (Math.abs(fq - 1400) < 55) waitClock = false;
-                } else {
-                    let bn = -1, md = 999;
-                    F8.forEach((f, id) => { if (Math.abs(f - fq) < md) { md = Math.abs(f - fq); bn = id; } });
-                    if (md < 45 && bn >= 0) {
-                        notes.push(bn); waitClock = true;
-                        r.innerText = 'Notes : ' + notes.length + '/40 (' + Math.round(fq) + 'Hz)';
-                        if (notes.length >= 40) {
-                            clearInterval(tm); st.getTracks().forEach(x => x.stop());
-                            let v = 0n; for (let i=0; i<40; i++) v = (v << 3n) | BigInt(notes.at(i));
-                            const oct = new Array(); for (let i=14; i>=0; i--) oct.push(Number((v >> BigInt(i*8)) & 255n));
-                            afficherMsg(await dec(oct, document.getElementById('mdp').value));
+        const src = ctx.createMediaStreamSource(st), proc = ctx.createScriptProcessor(2048, 1, 1);
+        const pcm = new Array(); let started = false, hits = 0;
+        proc.onaudioprocess = async (e) => {
+            const inp = e.inputBuffer.getChannelData(0);
+            if (!started) {
+                let re=0, im=0; const w = 2*Math.PI*2200/ctx.sampleRate;
+                for (let n=0; n<inp.length; n++) { re += inp.at(n)*Math.cos(w*n); im -= inp.at(n)*Math.sin(w*n); }
+                if (Math.sqrt(re*re + im*im) > 8.0) { hits++; if (hits >= 2) { started = true; r.innerText = 'Bip 2200Hz capte ! Capture 8s...'; } }
+            } else {
+                for (let n=0; n<inp.length; n++) pcm.push(inp.at(n));
+                const pct = Math.min(100, Math.round(pcm.length / (ctx.sampleRate * 8.15) * 100));
+                r.innerText = 'Enregistrement : ' + pct + '%';
+                if (pcm.length >= ctx.sampleRate * 8.15) {
+                    proc.disconnect(); src.disconnect(); st.getTracks().forEach(x => x.stop());
+                    const sr = ctx.sampleRate, pNote = Math.floor(sr*0.20), notes = new Array();
+                    for (let i=0; i<40; i++) {
+                        const deb = Math.floor(sr*0.14) + i*pNote + Math.floor(pNote*0.2), N = Math.floor(pNote*0.6);
+                        let bestN = 0, maxMag = -1;
+                        for (let fIdx=0; fIdx<8; fIdx++) {
+                            const w = 2*Math.PI*F8.at(fIdx)/sr; let re=0, im=0;
+                            for (let n=0; n<N; n++) { re += (pcm.at(deb+n)||0)*Math.cos(w*n); im -= (pcm.at(deb+n)||0)*Math.sin(w*n); }
+                            if (re*re + im*im > maxMag) { maxMag = re*re + im*im; bestN = fIdx; }
                         }
+                        notes.push(bestN);
                     }
+                    let v = 0n; for (let i=0; i<40; i++) v = (v << 3n) | BigInt(notes.at(i));
+                    const oct = new Array(); for (let i=14; i>=0; i--) oct.push(Number((v >> BigInt(i*8)) & 255n));
+                    afficherMsg(await dec(oct, document.getElementById('mdp').value));
                 }
             }
-        }, 25);
+        };
+        src.connect(proc); proc.connect(ctx.destination);
     } catch(e) { r.innerText = 'Micro : ' + e.message; }
 }
 const loadImg = async (f) => { if(!f)return; const im=new Image(); im.onload=async function(){const cv=document.getElementById('cv');cv.width=im.width;cv.height=im.height;cv.getContext('2d').drawImage(im,0,0);afficherMsg(await analyserCanvas(cv));}; im.src=URL.createObjectURL(f); };
