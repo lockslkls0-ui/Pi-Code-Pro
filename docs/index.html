@@ -66,14 +66,27 @@ async function chiffrerMobile() {
     const bits = new Array(); oct.forEach(b => Array.of(6,4,2,0).forEach(sh => bits.push((b>>sh)&3)));
     let side = 8; while (side*side - 4 < bits.length) side += 2;
     while (bits.length < side*side - 4) bits.push(0);
-    const cv = document.getElementById('cvOut'); cv.width = side*30 + 60; cv.height = cv.width; cv.style.display = 'block';
-    const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+    const adn = await genererGeneCle(document.getElementById('mdp').value);
+    const gridW = side*30 + 60, cv = document.getElementById('cvOut');
+    cv.width = Math.max(360, gridW); cv.height = gridW + 120; cv.style.display = 'block';
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.fillStyle = '#facc15'; ctx.font = 'bold 13px sans-serif'; ctx.fillText('DOUBLE HELICE ADN : ' + adn.slice(0, 22) + '...', 20, 22);
+    const C_ADN = {A:'#38bdf8', T:'#06b6d4', C:'#f43f5e', G:'#facc15'}, COMP = {A:'T', T:'A', C:'G', G:'C'};
+    for (let i = 0; i < 24; i++) {
+        const b1 = adn.charAt(i), b2 = COMP[b1], x = 25 + i * ((cv.width - 50) / 24);
+        const y1 = 68 + Math.sin(i * 0.45) * 24, y2 = 68 - Math.sin(i * 0.45) * 24;
+        ctx.strokeStyle = C_ADN[b1]; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x, y1); ctx.lineTo(x, y2); ctx.stroke();
+        ctx.fillStyle = C_ADN[b1]; ctx.beginPath(); ctx.arc(x, y1, 4, 0, 7); ctx.fill();
+        ctx.fillStyle = C_ADN[b2]; ctx.beginPath(); ctx.arc(x, y2, 4, 0, 7); ctx.fill();
+    }
+    const ox = Math.floor((cv.width - gridW) / 2);
+    ctx.fillStyle = '#fff'; ctx.fillRect(ox, 110, gridW, gridW);
     for (let r = 0; r < side; r++) for (let c = 0; c < side; c++) {
         let idx = (r===0&&c===0)?0:(r===0&&c===side-1)?1:(r===side-1&&c===0)?2:(r===side-1&&c===side-1)?3:bits.shift();
-        ctx.fillStyle = COLS.at(idx); ctx.fillRect(30 + c*30, 30 + r*30, 30, 30);
+        ctx.fillStyle = COLS.at(idx); ctx.fillRect(ox + 30 + c*30, 140 + r*30, 30, 30);
     }
     const dl = document.getElementById('dlLink'); dl.href = cv.toDataURL('image/png'); dl.style.display = 'block';
-    jouerNotes(oct); const adn = await genererGeneCle(document.getElementById('mdp').value); res.innerText = '✅ Pi-Code (' + side + 'x' + side + ') + Son | ADN: ' + adn.slice(0,18) + '...';
+    jouerNotes(oct); res.innerText = '✅ Badge Bio-PiCode (' + side + 'x' + side + ') + Double Helice + Son !';
 }
 async function ouvrirCam() {
     const r = document.getElementById('res');
