@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang='fr'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Pi-Code Mobile PRO</title><style>body{font-family:sans-serif;background:#0f172a;color:#f8fafc;text-align:center;padding:14px}.card{background:#1e293b;border-radius:16px;padding:16px;max-width:440px;margin:auto}input,textarea,button,label,a{display:block;width:92%;padding:12px;margin:8px auto;border-radius:10px;border:none;font-size:15px;box-sizing:border-box;text-decoration:none}input,textarea{background:#334155;color:#fff}button.gen{background:#facc15;color:#0f172a;font-weight:bold}button.cam,label{background:#06b6d4;color:#0f172a;font-weight:bold}button.mic,label.aud{background:#f43f5e;color:#fff;font-weight:bold}a{background:#22c55e;color:#0f172a;font-weight:bold}#camBox{position:relative;width:260px;height:260px;margin:10px auto;display:none;border:3px solid #facc15;border-radius:12px;overflow:hidden}video{width:100%;height:100%;object-fit:cover}#res{background:#020617;border:2px solid #38bdf8;border-radius:10px;padding:12px;color:#facc15;font-weight:bold;font-size:15px;margin-top:12px;word-break:break-word}</style></head><body><h2>Pi-Code Studio Mobile</h2><div class='card'><input type='password' id='mdp' placeholder='Mot de passe (vide si public)'><button type='button' class='cam' onclick='ouvrirCam()'>1. Ouvrir Camera</button><button type='button' class='gen' id='btnSnap' style='display:none' onclick='capturerCam()'>2. Prendre la Photo & Decoder</button><div id='camBox'><video id='vid' autoplay playsinline muted></video></div><label>Importer Image Pi-Code (.png)<input type='file' accept='image/*' id='fileImg' style='display:none'></label><label class='aud'>Importer Audio Pi-Code (.wav)<input type='file' accept='audio/*' id='fileAud' style='display:none'></label><button type='button' class='mic' onclick='ecouterMic()'>Ecouter Melodie au Micro</button><div id='res'>Pret : choisis une action</div><hr style='border-color:#334155'><textarea id='msgIn' rows='2' maxlength='500' placeholder='Message ou lien web (jusqu a 500 car.)'></textarea><button type='button' class='gen' onclick='chiffrerMobile()'>Generer Pi-Code + Son</button><canvas id='cvOut' style='display:none;margin:10px auto;max-width:100%;border-radius:8px'></canvas><a id='dlLink' download='Mon_PiCode.png' style='display:none'>Partager / Enregistrer PNG</a><a id='dlWav' download='Mon_PiCode.wav' style='display:none;background:#f43f5e;color:#fff'>Partager / Enregistrer Audio (.wav)</a></div><canvas id='cv' style='display:none'></canvas><script>const COLS = Array.of("#0f172a", "#06b6d4", "#f43f5e", "#facc15");
+<!DOCTYPE html><html lang='fr'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Pi-Code Mobile PRO</title><style>body{font-family:sans-serif;background:#0f172a;color:#f8fafc;text-align:center;padding:14px}.card{background:#1e293b;border-radius:16px;padding:16px;max-width:440px;margin:auto}input,textarea,button,label,a{display:block;width:92%;padding:12px;margin:8px auto;border-radius:10px;border:none;font-size:15px;box-sizing:border-box;text-decoration:none}input,textarea{background:#334155;color:#fff}button.gen{background:#facc15;color:#0f172a;font-weight:bold}button.cam,label{background:#06b6d4;color:#0f172a;font-weight:bold}button.mic,label.aud{background:#f43f5e;color:#fff;font-weight:bold}a{background:#22c55e;color:#0f172a;font-weight:bold}#camBox{position:relative;width:260px;height:260px;margin:10px auto;display:none;border:3px solid #facc15;border-radius:12px;overflow:hidden}video{width:100%;height:100%;object-fit:cover}#res{background:#020617;border:2px solid #38bdf8;border-radius:10px;padding:12px;color:#facc15;font-weight:bold;font-size:15px;margin-top:12px;word-break:break-word}</style></head><body><h2>Pi-Code Studio Mobile</h2><div class='card'><input type='password' id='mdp' placeholder='Mot de passe (vide si public)'><button type='button' class='cam' onclick='ouvrirCam()'>1. Ouvrir Camera</button><button type='button' class='gen' id='btnSnap' style='display:none' onclick='capturerCam()'>2. Prendre la Photo & Decoder</button><div id='camBox'><video id='vid' autoplay playsinline muted></video></div><label>Importer Image Pi-Code (.png)<input type='file' accept='image/*' id='fileImg' style='display:none'></label><label class='aud'>Importer Audio Pi-Code (.wav)<input type='file' accept='audio/*' id='fileAud' style='display:none'></label><button type='button' class='mic' onclick='ecouterMic()'>Ecouter Melodie au Micro</button><div id='res'>Pret : choisis une action</div><button type='button' id='btnRetry' class='gen' style='display:none' onclick='relancerScan()'>Relancer le Decodage (Meme Image / Son)</button><hr style='border-color:#334155'><textarea id='msgIn' rows='2' maxlength='500' placeholder='Message ou lien web (jusqu a 500 car.)'></textarea><button type='button' class='gen' onclick='chiffrerMobile()'>Generer Pi-Code + Son</button><canvas id='cvOut' style='display:none;margin:10px auto;max-width:100%;border-radius:8px'></canvas><button type='button' id='btnSharePng' style='display:none;background:#22c55e;color:#0f172a;font-weight:bold' onclick='partagerFichier("png")'>Partager / Sauver Image (.png)</button><button type='button' id='btnShareWav' style='display:none;background:#f43f5e;color:#fff;font-weight:bold' onclick='partagerFichier("wav")'>Partager / Sauver Audio (.wav)</button></div><canvas id='cv' style='display:none'></canvas><script>const COLS = Array.of("#0f172a", "#06b6d4", "#f43f5e", "#facc15");
 const FREQS = Array.of(261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25);
 function modPow(b, e, m) { let r = 1n, base = BigInt(b) % BigInt(m), exp = BigInt(e), mod = BigInt(m); while (exp > 0n) { if (exp & 1n) r = (r * base) % mod; exp >>= 1n; base = (base * base) % mod; } return Number(r); }
 function bbpHex(n) {
@@ -105,23 +105,7 @@ async function chiffrerMobile() {
         let idx = (r===0&&c===0)?0:(r===0&&c===side-1)?1:(r===side-1&&c===0)?2:(r===side-1&&c===side-1)?3:bits.shift();
         ctx.fillStyle = COLS.at(idx); ctx.fillRect(ox + 30 + c*30, 140 + r*30, 30, 30);
     }
-    const dl = document.getElementById('dlLink');
-    cv.toBlob(b => {
-        if (dl.dataset.url) URL.revokeObjectURL(dl.dataset.url);
-        const u = URL.createObjectURL(b); dl.dataset.url = u; dl.href = u; dl.style.display = 'block';
-        dl.innerText = 'Partager / Enregistrer PNG';
-        dl.onclick = async (e) => {
-            const file = new File([b], 'Mon_PiCode.png', {type:'image/png'});
-            if (navigator.canShare && navigator.canShare({files:[file]})) {
-                e.preventDefault(); try { await navigator.share({files:[file], title:'Pi-Code Bio-Crypto'}); } catch(err){}
-            }
-        };
-    }, 'image/png');
-    const wb = creerWavBlob(oct), dw = document.getElementById('dlWav');
-    if (dw.dataset.url) URL.revokeObjectURL(dw.dataset.url);
-    const uw = URL.createObjectURL(wb); dw.dataset.url = uw; dw.href = uw; dw.style.display = 'block';
-    dw.onclick = async (e) => { const fw = new File([wb], 'Mon_PiCode.wav', {type:'audio/wav'}); if (navigator.canShare && navigator.canShare({files:[fw]})) { e.preventDefault(); try { await navigator.share({files:[fw], title:'Pi-Code Audio'}); } catch(err){} } };
-    jouerNotes(oct); res.innerText = '✅ Badge Bio-PiCode (' + side + 'x' + side + ') + Double Helice + Son !';
+    window._lastPng = null; window._lastWav = creerWavBlob(oct); cv.toBlob(b => { window._lastPng = b; document.getElementById('btnSharePng').style.display = 'block'; }, 'image/png'); document.getElementById('btnShareWav').style.display = 'block'; jouerNotes(oct); res.innerText = '✅ Badge Bio-PiCode (' + side + 'x' + side + ') + Double Helice + Son !';
 }
 async function ouvrirCam() {
     const r = document.getElementById('res');
@@ -177,13 +161,37 @@ async function capturerCam() {
     const out = document.getElementById('cvOut'); out.width = 250; out.height = 250; out.style.display = 'block';
     const octx = out.getContext('2d'); octx.drawImage(cv, 0, 0, 250, 250);
     r.innerText = 'Analyse de la photo...';
-    afficherMsg(await analyserCanvas(cv, octx));
+    window._lastSource='img';document.getElementById('btnRetry').style.display='block';afficherMsg(await analyserCanvas(cv, octx));
     btn.innerText = '2. Prendre la Photo & Decoder';
+}
+async function partagerFichier(kind) {
+    const blob = kind === 'png' ? window._lastPng : window._lastWav;
+    const name = kind === 'png' ? 'Mon_PiCode.png' : 'Mon_PiCode.wav';
+    const mime = kind === 'png' ? 'image/png' : 'audio/wav';
+    if (!blob) return;
+    const file = new File([blob], name, {type: mime});
+    if (navigator.canShare && navigator.canShare({files: [file]})) {
+        try { await navigator.share({files: [file], title: 'Pi-Code'}); return; } catch(e) { if (e.name === 'AbortError') return; }
+    }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+}
+async function relancerScan() {
+    const r = document.getElementById('res');
+    if (window._lastSource === 'img') {
+        r.innerText = 'Nouvelle lecture de l image...';
+        const cv = document.getElementById('cv'), out = document.getElementById('cvOut');
+        afficherMsg(await analyserCanvas(cv, out.getContext('2d')));
+    } else if (window._lastSource === 'wav' && window._lastAudBuf) {
+        r.innerText = 'Nouvelle lecture de l audio...';
+        afficherMsg(await decoderWavBuffer(window._lastAudBuf));
+    }
 }
 async function decoderWavBuffer(buf) {
     const F4 = Array.of(600, 1000, 1400, 1800);
     const sr = buf.sampleRate, ch = buf.getChannelData(0), pSync = Math.floor(sr*0.30), pNote = Math.floor(sr*0.14), notes = new Array();
-    for (let i=0; i<60; i++) {
+    const maxNotes = Math.floor((ch.length - pSync) / pNote);
+    for (let i=0; i<maxNotes; i++) {
         const deb = pSync + i*pNote + Math.floor(pNote*0.15), N = Math.floor(pNote*0.7);
         if (deb + N >= ch.length) break;
         let bestN = 0, maxMag = -1;
@@ -194,9 +202,8 @@ async function decoderWavBuffer(buf) {
         }
         notes.push(bestN);
     }
-    if (notes.length < 60) return null;
     const oct = new Array();
-    for (let i=0; i<15; i++) oct.push((notes.at(i*4)<<6)|(notes.at(i*4+1)<<4)|(notes.at(i*4+2)<<2)|notes.at(i*4+3));
+    for (let i=0; i+3<notes.length; i+=4) oct.push((notes.at(i)<<6)|(notes.at(i+1)<<4)|(notes.at(i+2)<<2)|notes.at(i+3));
     return await dec(oct, document.getElementById('mdp').value);
 }
 async function ecouterMic() {
@@ -244,7 +251,7 @@ async function ecouterMic() {
         }, 35);
     } catch(e) { r.innerText = 'Micro : ' + e.message; }
 }
-const loadImg = async (f) => { if(!f)return; document.getElementById('res').innerText='Analyse image...'; const im=new Image(); im.onload=async function(){const cv=document.getElementById('cv');const sc=Math.min(1,450/Math.max(im.width,im.height));cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);const out=document.getElementById('cvOut');out.width=250;out.height=250;out.style.display='block';const octx=out.getContext('2d');octx.drawImage(cv,0,0,250,250);afficherMsg(await analyserCanvas(cv,octx));}; im.src=URL.createObjectURL(f); };
-document.getElementById('fileImg').onchange = e => loadImg(e.target.files.item(0));
-document.getElementById('fileAud').onchange = async function(e) { const f=e.target.files.item(0); if(!f)return; document.getElementById('res').innerText='Decodage audio...'; const AC=window.AudioContext||window.webkitAudioContext; const ctx=new AC(); const buf=await ctx.decodeAudioData(await f.arrayBuffer()); afficherMsg(await decoderWavBuffer(buf)); };
+const loadImg = async (f) => { if(!f)return; document.getElementById('res').innerText='Analyse image...'; const im=new Image(); im.onload=async function(){const cv=document.getElementById('cv');const sc=Math.min(1,450/Math.max(im.width,im.height));cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);const out=document.getElementById('cvOut');out.width=250;out.height=250;out.style.display='block';const octx=out.getContext('2d');octx.drawImage(cv,0,0,250,250);window._lastSource='img';document.getElementById('btnRetry').style.display='block';afficherMsg(await analyserCanvas(cv,octx));}; im.src=URL.createObjectURL(f); };
+document.getElementById('fileImg').onchange = e => { loadImg(e.target.files.item(0)); e.target.value=''; };
+document.getElementById('fileAud').onchange = async function(e) { const f=e.target.files.item(0); if(!f)return; document.getElementById('res').innerText='Decodage audio...'; const AC=window.AudioContext||window.webkitAudioContext; const ctx=new AC(); const buf=await ctx.decodeAudioData(await f.arrayBuffer()); window._lastSource='wav';window._lastAudBuf=buf;document.getElementById('btnRetry').style.display='block';afficherMsg(await decoderWavBuffer(buf)); e.target.value=''; };
 </script></body></html>
