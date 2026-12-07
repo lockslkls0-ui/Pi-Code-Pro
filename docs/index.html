@@ -1,4 +1,4 @@
-<!DOCTYPE html><html lang='fr'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Pi-Code Mobile PRO</title><style>body{font-family:sans-serif;background:#0f172a;color:#f8fafc;text-align:center;padding:14px}.card{background:#1e293b;border-radius:16px;padding:16px;max-width:440px;margin:auto}input,textarea,button,label,a{display:block;width:92%;padding:12px;margin:8px auto;border-radius:10px;border:none;font-size:15px;box-sizing:border-box;text-decoration:none}input,textarea{background:#334155;color:#fff}button.gen{background:#facc15;color:#0f172a;font-weight:bold}button.cam,label{background:#06b6d4;color:#0f172a;font-weight:bold}button.mic,label.aud{background:#f43f5e;color:#fff;font-weight:bold}a{background:#22c55e;color:#0f172a;font-weight:bold}#camBox{position:relative;width:260px;height:260px;margin:10px auto;display:none;border:3px solid #facc15;border-radius:12px;overflow:hidden}video{width:100%;height:100%;object-fit:cover}#res{color:#facc15;font-weight:bold;margin-top:12px;word-break:break-word}</style></head><body><h2>Pi-Code Studio Mobile</h2><div class='card'><input type='password' id='mdp' placeholder='Mot de passe (vide si public)'><button type='button' class='cam' onclick='ouvrirCam()'>1. Ouvrir Camera</button><button type='button' class='gen' id='btnSnap' style='display:none' onclick='capturerCam()'>2. Prendre la Photo & Decoder</button><div id='camBox'><video id='vid' autoplay playsinline muted></video></div><label>Importer Image Pi-Code (.png)<input type='file' accept='image/*' id='fileImg' style='display:none'></label><label class='aud'>Importer Audio Pi-Code (.wav)<input type='file' accept='audio/*' id='fileAud' style='display:none'></label><button type='button' class='mic' onclick='ecouterMic()'>Ecouter Melodie au Micro</button><div id='res'>Pret : choisis une action</div><hr style='border-color:#334155'><textarea id='msgIn' rows='2' maxlength='500' placeholder='Message ou lien web (jusqu a 500 car.)'></textarea><button type='button' class='gen' onclick='chiffrerMobile()'>Generer Pi-Code + Son</button><canvas id='cvOut' style='display:none;margin:10px auto;max-width:100%;border-radius:8px'></canvas><a id='dlLink' download='Mon_PiCode.png' style='display:none'>Enregistrer PNG</a></div><canvas id='cv' style='display:none'></canvas><script>const COLS = Array.of("#0f172a", "#06b6d4", "#f43f5e", "#facc15");
+<!DOCTYPE html><html lang='fr'><head><meta charset='UTF-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Pi-Code Mobile PRO</title><style>body{font-family:sans-serif;background:#0f172a;color:#f8fafc;text-align:center;padding:14px}.card{background:#1e293b;border-radius:16px;padding:16px;max-width:440px;margin:auto}input,textarea,button,label,a{display:block;width:92%;padding:12px;margin:8px auto;border-radius:10px;border:none;font-size:15px;box-sizing:border-box;text-decoration:none}input,textarea{background:#334155;color:#fff}button.gen{background:#facc15;color:#0f172a;font-weight:bold}button.cam,label{background:#06b6d4;color:#0f172a;font-weight:bold}button.mic,label.aud{background:#f43f5e;color:#fff;font-weight:bold}a{background:#22c55e;color:#0f172a;font-weight:bold}#camBox{position:relative;width:260px;height:260px;margin:10px auto;display:none;border:3px solid #facc15;border-radius:12px;overflow:hidden}video{width:100%;height:100%;object-fit:cover}#res{background:#020617;border:2px solid #38bdf8;border-radius:10px;padding:12px;color:#facc15;font-weight:bold;font-size:15px;margin-top:12px;word-break:break-word}</style></head><body><h2>Pi-Code Studio Mobile</h2><div class='card'><input type='password' id='mdp' placeholder='Mot de passe (vide si public)'><button type='button' class='cam' onclick='ouvrirCam()'>1. Ouvrir Camera</button><button type='button' class='gen' id='btnSnap' style='display:none' onclick='capturerCam()'>2. Prendre la Photo & Decoder</button><div id='camBox'><video id='vid' autoplay playsinline muted></video></div><label>Importer Image Pi-Code (.png)<input type='file' accept='image/*' id='fileImg' style='display:none'></label><label class='aud'>Importer Audio Pi-Code (.wav)<input type='file' accept='audio/*' id='fileAud' style='display:none'></label><button type='button' class='mic' onclick='ecouterMic()'>Ecouter Melodie au Micro</button><div id='res'>Pret : choisis une action</div><hr style='border-color:#334155'><textarea id='msgIn' rows='2' maxlength='500' placeholder='Message ou lien web (jusqu a 500 car.)'></textarea><button type='button' class='gen' onclick='chiffrerMobile()'>Generer Pi-Code + Son</button><canvas id='cvOut' style='display:none;margin:10px auto;max-width:100%;border-radius:8px'></canvas><a id='dlLink' download='Mon_PiCode.png' style='display:none'>Enregistrer PNG</a></div><canvas id='cv' style='display:none'></canvas><script>const COLS = Array.of("#0f172a", "#06b6d4", "#f43f5e", "#facc15");
 const FREQS = Array.of(261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25);
 function modPow(b, e, m) { let r = 1n, base = BigInt(b) % BigInt(m), exp = BigInt(e), mod = BigInt(m); while (exp > 0n) { if (exp & 1n) r = (r * base) % mod; exp >>= 1n; base = (base * base) % mod; } return Number(r); }
 function bbpHex(n) {
@@ -70,13 +70,10 @@ async function ouvrirCam() {
         r.innerText = 'Place le carre coloré au centre du cadre jaune puis clique sur Prendre la Photo';
     } catch(e) { r.innerText = 'Camera : ' + e.message; }
 }
-async function analyserCanvas(cv, overlayCtx) {
+async function analyserCanvas(cv, octx) {
     const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, d = ctx.getImageData(0,0,W,H).data;
     let x0=W, y0=H, x1=0, y1=0;
-    for (let y=0; y<H; y+=2) for (let x=0; x<W; x+=2) {
-        const i=(y*W+x)*4;
-        if (Math.min(d.at(i), d.at(i+1), d.at(i+2)) < 235) { if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
-    }
+    for (let y=0; y<H; y+=2) for (let x=0; x<W; x+=2) { const i=(y*W+x)*4; if (Math.min(d.at(i),d.at(i+1),d.at(i+2))<235) { if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
     if (x1-x0 < 20 || y1-y0 < 20) { x0=0; y0=0; x1=W; y1=H; }
     const w=x1-x0+1, h=y1-y0+1;
     const avgPx = (cx, cy) => { let r=0,g=0,b=0,n=0; for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const x=Math.min(W-1,Math.max(0,cx+dx)),y=Math.min(H-1,Math.max(0,cy+dy)),i=(y*W+x)*4;r+=d.at(i);g+=d.at(i+1);b+=d.at(i+2);n++;} return {r:r/n,g:g/n,b:b/n}; };
@@ -90,42 +87,65 @@ async function analyserCanvas(cv, overlayCtx) {
             bits.push(best);
         }
         const oct = new Array(); for (let i=0; i+3<bits.length; i+=4) oct.push((bits.at(i)<<6)|(bits.at(i+1)<<4)|(bits.at(i+2)<<2)|bits.at(i+3));
-        const msg = await dec(oct, document.getElementById('mdp').value);
-        if (msg) return msg;
+        const msg = await dec(oct, document.getElementById('mdp').value); if (msg) return msg;
     }
     return null;
 }
-async function ecouterMic() {
-    const r = document.getElementById('res');
+async function capturerCam() {
+    const btn = document.getElementById('btnSnap'), r = document.getElementById('res'), v = document.getElementById('vid');
+    if (!v.videoWidth) { r.innerText = 'Camera pas encore prete'; return; }
+    btn.innerText = 'Capture en cours...';
+    const cv = document.getElementById('cv'), sz = Math.min(v.videoWidth, v.videoHeight);
+    cv.width = sz; cv.height = sz; cv.getContext('2d').drawImage(v, (v.videoWidth-sz)/2, (v.videoHeight-sz)/2, sz, sz, 0, 0, sz, sz);
+    const out = document.getElementById('cvOut'); out.width = 250; out.height = 250; out.style.display = 'block';
+    const octx = out.getContext('2d'); octx.drawImage(cv, 0, 0, 250, 250);
+    r.innerText = 'Analyse de la photo...';
+    afficherMsg(await analyserCanvas(cv, octx));
+    btn.innerText = '2. Prendre la Photo & Decoder';
+}
+async function decoderWavBuffer(buf) {
     const F8 = Array.of(700, 850, 1000, 1150, 1300, 1450, 1600, 1750);
-    logDbg('Demande ouverture micro...');
+    const sr = buf.sampleRate, ch = buf.getChannelData(0), pSync = Math.floor(sr*0.30), pNote = Math.floor(sr*0.20), notes = new Array();
+    for (let i=0; i<40; i++) {
+        const deb = pSync + i*pNote + Math.floor(pNote*0.2), N = Math.floor(pNote*0.6);
+        if (deb + N >= ch.length) break;
+        let bestN = 0, maxMag = -1;
+        for (let fIdx=0; fIdx<8; fIdx++) {
+            const w = 2*Math.PI*F8.at(fIdx)/sr; let re=0, im=0;
+            for (let n=0; n<N; n++) { re += ch.at(deb+n)*Math.cos(w*n); im -= ch.at(deb+n)*Math.sin(w*n); }
+            if (re*re + im*im > maxMag) { maxMag = re*re + im*im; bestN = fIdx; }
+        }
+        notes.push(bestN);
+    }
+    if (notes.length < 40) return null;
+    let v = 0n; for (let i=0; i<40; i++) v = (v << 3n) | BigInt(notes.at(i));
+    const oct = new Array(); for (let i=14; i>=0; i--) oct.push(Number((v >> BigInt(i*8)) & 255n));
+    return await dec(oct, document.getElementById('mdp').value);
+}
+async function ecouterMic() {
+    const r = document.getElementById('res'), F8 = Array.of(700, 850, 1000, 1150, 1300, 1450, 1600, 1750);
     try {
         const st = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
-        r.innerText = 'Micro pret : lance TEST_MODEM.wav sur ton PC...';
-        logDbg('Micro actif (sampleRate=' + (new (window.AudioContext||window.webkitAudioContext)()).sampleRate + ')');
+        r.innerText = 'Micro actif : lance le son sur ton PC...';
         const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC();
         const src = ctx.createMediaStreamSource(st), an = ctx.createAnalyser(); an.fftSize = 2048; src.connect(an);
-        const buf = new Float32Array(an.fftSize);
-        let started = false, hits = 0, tick = 0;
+        const buf = new Float32Array(an.fftSize); let started = false, hits = 0, tick = 0;
         const waitSync = setInterval(() => {
             an.getFloatFrequencyData(buf); let mx=-100, ix=0;
             for(let i=20;i<220;i++) if(buf.at(i)>mx){mx=buf.at(i);ix=i;}
             const fq = Math.round(ix * ctx.sampleRate / an.fftSize);
-            tick++; if (tick % 10 === 0 && !started) r.innerText = 'Ecoute (' + fq + 'Hz / ' + Math.round(mx) + 'dB) : lance le son...';
-            if (!started && Math.abs(fq - 2200) < 90 && mx > -75) {
+            tick++; if (tick % 10 === 0 && !started) r.innerText = 'Ecoute (' + fq + 'Hz) : lance le son...';
+            if (!started && Math.abs(fq - 2200) < 95 && mx > -75) {
                 hits++;
                 if (hits >= 2) {
                     started = true; clearInterval(waitSync);
-                    r.innerText = '✅ Bip 2200Hz validé ! Enregistrement 8.1s...';
-                    logDbg('Bip 2200Hz détecté (' + fq + 'Hz, ' + Math.round(mx) + 'dB)');
                     const proc = ctx.createScriptProcessor(2048, 1, 1), pcm = new Array();
                     proc.onaudioprocess = async (e) => {
                         const inp = e.inputBuffer.getChannelData(0);
                         for (let n=0; n<inp.length; n++) pcm.push(inp.at(n));
-                        r.innerText = '⏳ Enregistrement : ' + Math.min(100, Math.round(pcm.length / (ctx.sampleRate * 8.1) * 100)) + '%';
+                        r.innerText = 'Enregistrement : ' + Math.min(100, Math.round(pcm.length / (ctx.sampleRate * 8.1) * 100)) + '%';
                         if (pcm.length >= ctx.sampleRate * 8.1) {
                             proc.disconnect(); src.disconnect(); st.getTracks().forEach(x => x.stop());
-                            logDbg('Capture terminée (' + pcm.length + ' échantillons). Analyse...');
                             const sr = ctx.sampleRate, pNote = Math.floor(sr*0.20), notes = new Array();
                             for (let i=0; i<40; i++) {
                                 const deb = Math.floor(sr*0.12) + i*pNote + Math.floor(pNote*0.2), N = Math.floor(pNote*0.6);
@@ -137,20 +157,18 @@ async function ecouterMic() {
                                 }
                                 notes.push(bestN);
                             }
-                            logDbg('Notes lues : ' + notes.join(','));
                             let v = 0n; for (let i=0; i<40; i++) v = (v << 3n) | BigInt(notes.at(i));
                             const oct = new Array(); for (let i=14; i>=0; i--) oct.push(Number((v >> BigInt(i*8)) & 255n));
-                            const msg = await dec(oct, document.getElementById('mdp').value);
-                            logDbg(msg ? 'SUCCES Audio -> ' + msg : 'ECHEC Checksum Audio');
-                            afficherMsg(msg);
+                            afficherMsg(await dec(oct, document.getElementById('mdp').value));
                         }
                     };
                     src.connect(proc); proc.connect(ctx.destination);
                 }
             }
         }, 35);
-    } catch(e) { r.innerText = '⚠️ Micro : ' + e.message; logDbg('ERR Micro: ' + e.message); }
+    } catch(e) { r.innerText = 'Micro : ' + e.message; }
 }
-const loadImg = async (f) => { if(!f)return; logDbg('Import image: ' + f.name); const im=new Image(); im.onload=async function(){const cv=document.getElementById('cv');cv.width=im.width;cv.height=im.height;cv.getContext('2d').drawImage(im,0,0);const out=document.getElementById('cvOut');out.width=260;out.height=260;out.style.display='block';const octx=out.getContext('2d');octx.drawImage(cv,0,0,260,260);afficherMsg(await analyserCanvas(cv,octx));}; im.src=URL.createObjectURL(f); };
+const loadImg = async (f) => { if(!f)return; document.getElementById('res').innerText='Analyse image...'; const im=new Image(); im.onload=async function(){const cv=document.getElementById('cv');cv.width=im.width;cv.height=im.height;cv.getContext('2d').drawImage(im,0,0);const out=document.getElementById('cvOut');out.width=250;out.height=250;out.style.display='block';const octx=out.getContext('2d');octx.drawImage(cv,0,0,250,250);afficherMsg(await analyserCanvas(cv,octx));}; im.src=URL.createObjectURL(f); };
 document.getElementById('fileImg').onchange = e => loadImg(e.target.files.item(0));
+document.getElementById('fileAud').onchange = async function(e) { const f=e.target.files.item(0); if(!f)return; document.getElementById('res').innerText='Decodage audio...'; const AC=window.AudioContext||window.webkitAudioContext; const ctx=new AC(); const buf=await ctx.decodeAudioData(await f.arrayBuffer()); afficherMsg(await decoderWavBuffer(buf)); };
 </script></body></html>
