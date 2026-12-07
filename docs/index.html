@@ -321,7 +321,7 @@ function insererGpsSos() {
     navigator.geolocation.getCurrentPosition(
         pos => {
             const lat = pos.coords.latitude.toFixed(5), lon = pos.coords.longitude.toFixed(5), acc = Math.round(pos.coords.accuracy);
-            box.value = `SOS GPS : ${lat}, ${lon} (+/-${acc}m) | https://google.com{lat},${lon}`;
+            box.value = `SOS GPS : ${lat}, ${lon} (+/-${acc}m) | https://www.google.com/maps?q=${lat},${lon}`;
             r.innerText = `✅ Position GPS verrouillee (+/-${acc}m) : prete a chiffrer !`;
         },
         err => { r.innerText = '❌ GPS : active la localisation sur ton telephone (' + err.message + ')'; },
