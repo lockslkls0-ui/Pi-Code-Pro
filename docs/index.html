@@ -5,13 +5,23 @@ function bbpHex(n) {
     const sTerm = (j, d) => { let tot = 0.0; for (let k = 0; k <= d; k++) { const r = 8*k+j; tot = (tot + modPow(16, d-k, r) / r) % 1.0; } return (tot + Math.pow(16, -1) / (8*(d+1)+j)) % 1.0; };
     return Math.floor(((4*sTerm(1,n) - 2*sTerm(4,n) - sTerm(5,n) - sTerm(6,n)) % 1.0 + 1.0) % 1.0 * 16);
 }
+async function genererGeneCle(mdp) {
+    const BASES = Array.of("A", "T", "C", "G");
+    const h512 = new Uint8Array(await crypto.subtle.digest("SHA-512", new TextEncoder().encode(mdp || "PUBLIC")));
+    const pPi = (((h512.at(0)<<24)|(h512.at(1)<<16)|(h512.at(2)<<8)|h512.at(3)) >>> 0) % 12000;
+    let adn = "TATAAAATG";
+    for (let i = 0; i < 48; i++) adn += BASES.at((bbpHex(pPi + i) ^ h512.at(i % 64)) & 3);
+    return adn + "TGA";
+}
 async function getFlux(mdp, taille) {
-    const enc = new TextEncoder().encode(mdp || "PUBLIC");
+    const m = mdp || "PUBLIC";
+    const enc = new TextEncoder().encode(m);
     const h256 = new Uint8Array(await crypto.subtle.digest("SHA-256", enc));
     const pPi = (((h256.at(0)<<24)|(h256.at(1)<<16)|(h256.at(2)<<8)|h256.at(3)) >>> 0) % 12000;
     const sel = new Uint8Array(16);
     for (let k = 0; k < 16; k++) sel.set(Uint8Array.of(bbpHex(pPi+k)*16 + bbpHex(pPi+k+16)), k);
-    const keyMat = await crypto.subtle.importKey("raw", enc, "PBKDF2", false, Array.of("deriveBits"));
+    const adn = await genererGeneCle(m);
+    const keyMat = await crypto.subtle.importKey("raw", new TextEncoder().encode(m + ":" + adn), "PBKDF2", false, Array.of("deriveBits"));
     const bits = new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2", salt:sel, iterations:100000, hash:"SHA-512"}, keyMat, Math.max(32, taille)*8));
     return Array.from({length:taille}, (_, i) => (bits.at(i % bits.length) ^ (bbpHex(pPi + (i % 32)) * 17) ^ (i * 13)) % 256);
 }
@@ -32,11 +42,13 @@ function afficherMsg(msg) {
 }
 function jouerNotes(oct) {
     try {
+        const F4 = Array.of(600, 1000, 1400, 1800);
         const AC = window.AudioContext || window.webkitAudioContext; const ac = new AC();
-        const tone = (f, t0, dur) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.28, t0); g.gain.exponentialRampToValueAtTime(0.001, t0+dur); o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0+dur); };
-        tone(880, ac.currentTime, 0.24);
-        let v = 0n; oct.slice(0, 15).forEach(b => v = (v << 8n) | BigInt(b));
-        for (let i = 0; i < 40; i++) tone(FREQS.at(Number((v >> BigInt((39-i)*3)) & 7n)), ac.currentTime + 0.26 + i*0.11, 0.10);
+        const tone = (f, t0, dur) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0.3, t0); g.gain.exponentialRampToValueAtTime(0.001, t0+dur); o.connect(g); g.connect(ac.destination); o.start(t0); o.stop(t0+dur); };
+        tone(2300, ac.currentTime, 0.28);
+        const pad = oct.concat(Array.of(0,0,0,0,0,0,0,0,0,0,0,0,0,0,0)).slice(0, 15);
+        const notes = new Array(); pad.forEach(b => Array.of(6,4,2,0).forEach(s => notes.push((b>>s)&3)));
+        notes.forEach((n, i) => tone(F4.at(n), ac.currentTime + 0.30 + i*0.14, 0.13));
     } catch(e) {}
 }
 async function chiffrerMobile() {
@@ -104,38 +116,37 @@ async function capturerCam() {
     btn.innerText = '2. Prendre la Photo & Decoder';
 }
 async function decoderWavBuffer(buf) {
-    const F8 = Array.of(700, 850, 1000, 1150, 1300, 1450, 1600, 1750);
-    const sr = buf.sampleRate, ch = buf.getChannelData(0), pSync = Math.floor(sr*0.30), pNote = Math.floor(sr*0.20), notes = new Array();
-    for (let i=0; i<40; i++) {
-        const deb = pSync + i*pNote + Math.floor(pNote*0.2), N = Math.floor(pNote*0.6);
+    const F4 = Array.of(600, 1000, 1400, 1800);
+    const sr = buf.sampleRate, ch = buf.getChannelData(0), pSync = Math.floor(sr*0.30), pNote = Math.floor(sr*0.14), notes = new Array();
+    for (let i=0; i<60; i++) {
+        const deb = pSync + i*pNote + Math.floor(pNote*0.15), N = Math.floor(pNote*0.7);
         if (deb + N >= ch.length) break;
         let bestN = 0, maxMag = -1;
-        for (let fIdx=0; fIdx<8; fIdx++) {
-            const w = 2*Math.PI*F8.at(fIdx)/sr; let re=0, im=0;
+        for (let fIdx=0; fIdx<4; fIdx++) {
+            const w = 2*Math.PI*F4.at(fIdx)/sr; let re=0, im=0;
             for (let n=0; n<N; n++) { re += ch.at(deb+n)*Math.cos(w*n); im -= ch.at(deb+n)*Math.sin(w*n); }
             if (re*re + im*im > maxMag) { maxMag = re*re + im*im; bestN = fIdx; }
         }
         notes.push(bestN);
     }
-    if (notes.length < 40) return null;
-    let v = 0n; for (let i=0; i<40; i++) v = (v << 3n) | BigInt(notes.at(i));
-    const oct = new Array(); for (let i=14; i>=0; i--) oct.push(Number((v >> BigInt(i*8)) & 255n));
+    if (notes.length < 60) return null;
+    const oct = new Array();
+    for (let i=0; i<15; i++) oct.push((notes.at(i*4)<<6)|(notes.at(i*4+1)<<4)|(notes.at(i*4+2)<<2)|notes.at(i*4+3));
     return await dec(oct, document.getElementById('mdp').value);
 }
 async function ecouterMic() {
-    const r = document.getElementById('res'), F8 = Array.of(700, 850, 1000, 1150, 1300, 1450, 1600, 1750);
+    const r = document.getElementById('res'), F4 = Array.of(600, 1000, 1400, 1800);
     try {
         const st = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
         r.innerText = 'Micro actif : lance le son sur ton PC...';
         const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC();
         const src = ctx.createMediaStreamSource(st), an = ctx.createAnalyser(); an.fftSize = 2048; src.connect(an);
-        const buf = new Float32Array(an.fftSize); let started = false, hits = 0, tick = 0;
+        const buf = new Float32Array(an.fftSize); let started = false, hits = 0;
         const waitSync = setInterval(() => {
             an.getFloatFrequencyData(buf); let mx=-100, ix=0;
-            for(let i=20;i<220;i++) if(buf.at(i)>mx){mx=buf.at(i);ix=i;}
+            for(let i=20;i<240;i++) if(buf.at(i)>mx){mx=buf.at(i);ix=i;}
             const fq = Math.round(ix * ctx.sampleRate / an.fftSize);
-            tick++; if (tick % 10 === 0 && !started) r.innerText = 'Ecoute (' + fq + 'Hz) : lance le son...';
-            if (!started && Math.abs(fq - 2200) < 95 && mx > -75) {
+            if (!started && Math.abs(fq - 2300) < 95 && mx > -75) {
                 hits++;
                 if (hits >= 2) {
                     started = true; clearInterval(waitSync);
@@ -143,22 +154,22 @@ async function ecouterMic() {
                     proc.onaudioprocess = async (e) => {
                         const inp = e.inputBuffer.getChannelData(0);
                         for (let n=0; n<inp.length; n++) pcm.push(inp.at(n));
-                        r.innerText = 'Enregistrement : ' + Math.min(100, Math.round(pcm.length / (ctx.sampleRate * 8.1) * 100)) + '%';
-                        if (pcm.length >= ctx.sampleRate * 8.1) {
+                        r.innerText = 'Enregistrement : ' + Math.min(100, Math.round(pcm.length / (ctx.sampleRate * 8.55) * 100)) + '%';
+                        if (pcm.length >= ctx.sampleRate * 8.55) {
                             proc.disconnect(); src.disconnect(); st.getTracks().forEach(x => x.stop());
-                            const sr = ctx.sampleRate, pNote = Math.floor(sr*0.20), notes = new Array();
-                            for (let i=0; i<40; i++) {
-                                const deb = Math.floor(sr*0.12) + i*pNote + Math.floor(pNote*0.2), N = Math.floor(pNote*0.6);
+                            const sr = ctx.sampleRate, pNote = Math.floor(sr*0.14), notes = new Array();
+                            for (let i=0; i<60; i++) {
+                                const deb = Math.floor(sr*0.12) + i*pNote + Math.floor(pNote*0.15), N = Math.floor(pNote*0.7);
                                 let bestN = 0, maxMag = -1;
-                                for (let fIdx=0; fIdx<8; fIdx++) {
-                                    const w = 2*Math.PI*F8.at(fIdx)/sr; let re=0, im=0;
+                                for (let fIdx=0; fIdx<4; fIdx++) {
+                                    const w = 2*Math.PI*F4.at(fIdx)/sr; let re=0, im=0;
                                     for (let n=0; n<N; n++) { re += (pcm.at(deb+n)||0)*Math.cos(w*n); im -= (pcm.at(deb+n)||0)*Math.sin(w*n); }
                                     if (re*re + im*im > maxMag) { maxMag = re*re + im*im; bestN = fIdx; }
                                 }
                                 notes.push(bestN);
                             }
-                            let v = 0n; for (let i=0; i<40; i++) v = (v << 3n) | BigInt(notes.at(i));
-                            const oct = new Array(); for (let i=14; i>=0; i--) oct.push(Number((v >> BigInt(i*8)) & 255n));
+                            const oct = new Array();
+                            for (let i=0; i<15; i++) oct.push((notes.at(i*4)<<6)|(notes.at(i*4+1)<<4)|(notes.at(i*4+2)<<2)|notes.at(i*4+3));
                             afficherMsg(await dec(oct, document.getElementById('mdp').value));
                         }
                     };
