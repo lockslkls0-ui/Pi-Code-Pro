@@ -72,14 +72,9 @@ async function ouvrirCam() {
 }
 async function analyserCanvas(cv) {
     const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, d = ctx.getImageData(0,0,W,H).data;
-    const isSat = (i) => { const r=d.at(i), g=d.at(i+1), b=d.at(i+2); return (Math.max(r,g,b)-Math.min(r,g,b) > 40); };
-    let x0=W, y0=H, x1=0, y1=0;
-    for (let y=Math.floor(H*0.15); y<Math.floor(H*0.85); y+=2) for (let x=Math.floor(W*0.15); x<Math.floor(W*0.85); x+=2) { const i=(y*W+x)*4; if (isSat(i)) { if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; } }
-    if (x1-x0 < 30 || y1-y0 < 30) { x0=Math.floor(W*0.2); y0=Math.floor(H*0.2); x1=Math.floor(W*0.8); y1=Math.floor(H*0.8); }
-    const w=x1-x0, h=y1-y0;
-    const avgPx = (cx, cy) => { let r=0,g=0,b=0,n=0; for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){const x=Math.min(W-1,Math.max(0,cx+dx)),y=Math.min(H-1,Math.max(0,cy+dy)),i=(y*W+x)*4;r+=d.at(i);g+=d.at(i+1);b+=d.at(i+2);n++;} return {r:r/n,g:g/n,b:b/n}; };
-    const px = (r, c, s) => avgPx(Math.floor(x0+(c+0.5)*w/s), Math.floor(y0+(r+0.5)*h/s));
-    for (let side=8; side<=24; side+=2) {
+    const avgPx = (cx, cy) => { let r=0,g=0,b=0,n=0; for(let dy=-3;dy<=3;dy++)for(let dx=-3;dx<=3;dx++){const x=Math.min(W-1,Math.max(0,cx+dx)),y=Math.min(H-1,Math.max(0,cy+dy)),i=(y*W+x)*4;r+=d.at(i);g+=d.at(i+1);b+=d.at(i+2);n++;} return {r:r/n,g:g/n,b:b/n}; };
+    const px = (r, c, s) => avgPx(Math.floor((c+0.5)*W/s), Math.floor((r+0.5)*H/s));
+    for (let side=8; side<=20; side+=2) {
         const ref = Array.of(px(0,0,side), px(0,side-1,side), px(side-1,0,side), px(side-1,side-1,side)), bits = new Array();
         for (let r=0; r<side; r++) for (let c=0; c<side; c++) {
             if ((r===0&&c===0)||(r===0&&c===side-1)||(r===side-1&&c===0)||(r===side-1&&c===side-1)) continue;
@@ -99,45 +94,45 @@ async function capturerCam() {
     cv.getContext('2d').drawImage(v, (v.videoWidth-sz)/2, (v.videoHeight-sz)/2, sz, sz, 0, 0, sz, sz);
     const out = document.getElementById('cvOut'); out.width = 240; out.height = 240; out.style.display = 'block';
     out.getContext('2d').drawImage(cv, 0, 0, 240, 240);
-    document.getElementById('res').innerText = 'Analyse de la photo capturee...';
     afficherMsg(await analyserCanvas(cv));
 }
 async function ecouterMic() {
     const r = document.getElementById('res');
-    const FA = Array.of(600, 700, 800, 900, 1000, 1100, 1200, 1300);
-    const FB = Array.of(1500, 1600, 1700, 1800, 1900, 2000, 2100, 2200);
+    const F8 = Array.of(700, 820, 940, 1060, 1180, 1620, 1780, 1940);
     try {
         const st = await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:false,noiseSuppression:false,autoGainControl:false}});
         const AC = window.AudioContext || window.webkitAudioContext; const ctx = new AC();
         const src = ctx.createMediaStreamSource(st), an = ctx.createAnalyser(); an.fftSize = 4096; src.connect(an);
         const buf = new Float32Array(an.fftSize);
-        let stage = 0, notes = new Array();
+        let stage = 0, notes = new Array(), waitClock = false;
         const tm = setInterval(async () => {
             an.getFloatFrequencyData(buf); let mx=-100, ix=0;
-            for(let i=30;i<450;i++) if(buf.at(i)>mx){mx=buf.at(i);ix=i;}
+            for(let i=40;i<420;i++) if(buf.at(i)>mx){mx=buf.at(i);ix=i;}
             const fq = ix * ctx.sampleRate / an.fftSize;
             if (stage === 0) {
-                r.innerText = 'Micro (' + Math.round(fq) + 'Hz) : lance TEST_CLAIR.wav...';
-                if (Math.abs(fq - 2400) < 65 && mx > -78) stage = 1;
+                r.innerText = 'Micro (' + Math.round(fq) + 'Hz) : lance TEST_CLOCK.wav...';
+                if (Math.abs(fq - 2300) < 60 && mx > -78) stage = 1;
             } else if (stage === 1) {
-                r.innerText = 'Sync 1 OK (' + Math.round(fq) + 'Hz)...';
-                if (Math.abs(fq - 2600) < 65 && mx > -78) { stage = 2; r.innerText = 'Sync 2 OK ! Capture 40 notes...'; }
-            } else if (stage === 2) {
-                const gam = (notes.length % 2 === 0) ? FA : FB;
-                let bn = -1, md = 999;
-                gam.forEach((f, id) => { if (Math.abs(f - fq) < md) { md = Math.abs(f - fq); bn = id; } });
-                if (md < 42 && mx > -80 && bn >= 0) {
-                    notes.push(bn);
-                    r.innerText = 'Notes : ' + notes.length + '/40 (' + Math.round(fq) + 'Hz)';
-                    if (notes.length >= 40) {
-                        clearInterval(tm); st.getTracks().forEach(x => x.stop());
-                        let v = 0n; for (let i=0; i<40; i++) v = (v << 3n) | BigInt(notes.at(i));
-                        const oct = new Array(); for (let i=14; i>=0; i--) oct.push(Number((v >> BigInt(i*8)) & 255n));
-                        afficherMsg(await dec(oct, document.getElementById('mdp').value));
+                if (Math.abs(fq - 2500) < 60 && mx > -78) { stage = 2; r.innerText = 'Sync OK ! Lecture horloge 1400Hz...'; }
+            } else if (stage === 2 && mx > -80) {
+                if (waitClock) {
+                    if (Math.abs(fq - 1400) < 55) waitClock = false;
+                } else {
+                    let bn = -1, md = 999;
+                    F8.forEach((f, id) => { if (Math.abs(f - fq) < md) { md = Math.abs(f - fq); bn = id; } });
+                    if (md < 45 && bn >= 0) {
+                        notes.push(bn); waitClock = true;
+                        r.innerText = 'Notes : ' + notes.length + '/40 (' + Math.round(fq) + 'Hz)';
+                        if (notes.length >= 40) {
+                            clearInterval(tm); st.getTracks().forEach(x => x.stop());
+                            let v = 0n; for (let i=0; i<40; i++) v = (v << 3n) | BigInt(notes.at(i));
+                            const oct = new Array(); for (let i=14; i>=0; i--) oct.push(Number((v >> BigInt(i*8)) & 255n));
+                            afficherMsg(await dec(oct, document.getElementById('mdp').value));
+                        }
                     }
                 }
             }
-        }, 30);
+        }, 25);
     } catch(e) { r.innerText = 'Micro : ' + e.message; }
 }
 const loadImg = async (f) => { if(!f)return; const im=new Image(); im.onload=async function(){const cv=document.getElementById('cv');cv.width=im.width;cv.height=im.height;cv.getContext('2d').drawImage(im,0,0);afficherMsg(await analyserCanvas(cv));}; im.src=URL.createObjectURL(f); };
