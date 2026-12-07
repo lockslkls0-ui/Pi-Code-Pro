@@ -18,11 +18,12 @@
 ### Level 4 — Acoustic Channel (Download `docs/defi_4.wav` & decode via Audio Import)
 * **Audio Challenge File:** [Download defi_4.wav](docs/defi_4.wav)
 
-### Level 5 — THE OMEGA SEAL (Pure Math & Bio-Crypto Master Challenge)
-To unlock both `docs/defi_5_legende.png` and `docs/defi_5_legende.wav`, forge the exact master key formatted as `PHI<A>-PI<B>-<PROT>-<HASH>`:
-1. **`<A>` (Golden Ratio $\Phi$):** 1-based decimal position after `1.` of the first 12-digit palindrome containing at least 5 distinct digits.
-2. **`<B>` (Pi $\pi$):** 1-based decimal position after `3.` of the first occurrence of `3141592`.
-3. **`<PROT>` (Bio-Translation):** First 8 amino acids of the protein generated from `PHI<A>-PI<B>` using Pi-Code's DNA key algorithm (`TATAAAATG` + 48 BBP/SHA-512 bases + `TGA`).
-4. **`<HASH>` (Integrity Seal):** First 8 uppercase hexadecimal characters of `SHA-256("PHI<A>-PI<B>")`.
+### Level 5 — THE OMEGA SEAL
+> *"Two irrational constants guard the gate. One mirrors itself; the other echoes its origin.*
+> *The key is not guessed — it is grown, translated, and sealed by the engine itself.*
+> *Look inside the code. Everything you need is already there."*
+
+* **Visual Seal:** `docs/defi_5_legende.png`
+* **Acoustic Seal:** `docs/defi_5_legende.wav`
 
 ![Omega Seal](docs/defi_5_legende.png)
