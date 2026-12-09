@@ -85,10 +85,10 @@ async function getFlux(mdp, taille, legacy=false) {
     const m = mdp || "PUBLIC";
     const enc = new TextEncoder().encode(m);
     const h256 = new Uint8Array(await crypto.subtle.digest("SHA-256", enc));
-    const limit = legacy ? 12000 : 1000000;
+    const limit = (legacy === 2 || legacy === true) ? 12000 : 1000000;
     const pPi = (((h256.at(0)<<24)|(h256.at(1)<<16)|(h256.at(2)<<8)|h256.at(3)) >>> 0) % limit;
     const sel = new Uint8Array(16), piCache = new Array();
-    if (legacy) {
+    if (legacy === true || legacy === 2) {
         for (let k = 0; k < 16; k++) sel.set(Uint8Array.of(bbpHex(pPi+k)*16 + bbpHex(pPi+k+16)), k);
         for (let k = 0; k < 32; k++) piCache.push(bbpHex(pPi+k));
     } else {
@@ -96,7 +96,7 @@ async function getFlux(mdp, taille, legacy=false) {
         for (let k = 0; k < 16; k++) sel.set(Uint8Array.of((piCache.at(k%8)*16 + piCache.at((k+3)%8)) ^ h256.at(k)), k);
     }
     const adn = await genererGeneCle(m);
-    const keyMat = await crypto.subtle.importKey("raw", new TextEncoder().encode(legacy ? m : (m + ":" + adn)), "PBKDF2", false, Array.of("deriveBits"));
+    const keyMat = await crypto.subtle.importKey("raw", new TextEncoder().encode((legacy === true) ? m : (m + ":" + adn)), "PBKDF2", false, Array.of("deriveBits"));
     const bits = new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2", salt:sel, iterations:100000, hash:"SHA-512"}, keyMat, Math.max(32, taille)*8));
     return Array.from({length:taille}, (_, i) => (bits.at(i % bits.length) ^ (piCache.at(i % piCache.length) * 17) ^ (i * 13)) % 256);
 }
@@ -113,7 +113,7 @@ async function decMode(oct, m, legacy, useEcc) {
 }
 async function dec(oct, m) {
     if (oct.length < 4) return null;
-    return (await decMode(oct, m, false, true)) || (await decMode(oct, m, false, false)) || (await decMode(oct, m, true, false));
+    return (await decMode(oct, m, false, true)) || (await decMode(oct, m, false, false)) || (await decMode(oct, m, 2, false)) || (await decMode(oct, m, true, false));
 }
 async function afficherMsg(msg) {
     const res = document.getElementById('res');
