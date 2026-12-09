@@ -115,10 +115,17 @@ async function dec(oct, m) {
     if (oct.length < 4) return null;
     return (await decMode(oct, m, false, true)) || (await decMode(oct, m, false, false)) || (await decMode(oct, m, true, false));
 }
-function afficherMsg(msg) {
+async function afficherMsg(msg) {
     const res = document.getElementById('res');
-    if (!msg) { res.innerText = '❌ Code illisible ou mot de passe incorrect'; return; } if(msg.includes('LEVEL 1 CLEARED'))enregistrerSucces('lvl',1); if(msg.includes('LEVEL 2 CLEARED'))enregistrerSucces('lvl',2); if(msg.includes('LEVEL 3 CLEARED'))enregistrerSucces('lvl',3); if(msg.includes('LEVEL 4 CLEARED'))enregistrerSucces('lvl',4); if(msg.includes('OMEGA SEAL BROKEN'))enregistrerSucces('lvl',5);
-    res.innerHTML = msg.startsWith('http') ? '✅ LIEN : <a href="' + msg + '" target="_blank">' + msg + '</a>' : '✅ DÉCRYPTÉ : ' + msg;
+    if (!msg) { res.innerText = '❌ Code illisible ou mot de passe incorrect'; return; }
+    if(msg.includes('LEVEL 1 CLEARED'))enregistrerSucces('lvl',1);
+    if(msg.includes('LEVEL 2 CLEARED'))enregistrerSucces('lvl',2);
+    if(msg.includes('LEVEL 3 CLEARED'))enregistrerSucces('lvl',3);
+    if(msg.includes('LEVEL 4 CLEARED'))enregistrerSucces('lvl',4);
+    if(msg.includes('OMEGA SEAL BROKEN'))enregistrerSucces('lvl',5);
+    const adn = await genererGeneCle(document.getElementById('mdp').value);
+    res.innerHTML = (msg.startsWith('http') ? '✅ LIEN : <a href="' + msg + '" target="_blank">' + msg + '</a>' : '✅ DÉCRYPTÉ : ' + msg)
+        + '<div style="margin-top:8px;padding-top:6px;border-top:1px solid #1e293b;font-size:11px;color:#38bdf8;font-family:monospace">🧬 ADN VÉRIFIÉ : ' + adn.slice(0, 27) + '...</div>';
 }
 function creerWavBlob(oct) {
     const F4 = Array.of(600, 1000, 1400, 1800), sr = 22050, notes = new Array();
@@ -177,12 +184,14 @@ async function chiffrerMobile() {
         ctx.fillStyle = C_ADN[b2]; ctx.beginPath(); ctx.arc(x, y2, 4, 0, 7); ctx.fill();
     }
     const ox = Math.floor((cv.width - gridW) / 2);
-    ctx.fillStyle = '#fff'; ctx.fillRect(ox, 110, gridW, gridW);
+    const pureCv = document.createElement('canvas'); pureCv.width = gridW; pureCv.height = gridW;
+    const pctx = pureCv.getContext('2d'); pctx.fillStyle = '#fff'; pctx.fillRect(0, 0, gridW, gridW);
     for (let r = 0; r < side; r++) for (let c = 0; c < side; c++) {
         let idx = (r===0&&c===0)?0:(r===0&&c===side-1)?1:(r===side-1&&c===0)?2:(r===side-1&&c===side-1)?3:bits.shift();
-        ctx.fillStyle = COLS.at(idx); ctx.fillRect(ox + 30 + c*30, 140 + r*30, 30, 30);
+        pctx.fillStyle = COLS.at(idx); pctx.fillRect(30 + c*30, 30 + r*30, 30, 30);
     }
-    window._lastPng = null; window._lastWav = creerWavBlob(oct); cv.toBlob(b => { window._lastPng = b; document.getElementById('btnSharePng').style.display = 'block'; }, 'image/png'); document.getElementById('btnShareWav').style.display = 'block'; enregistrerSucces('gen', 1); jouerNotes(oct); res.innerText = '✅ Badge Bio-PiCode (' + side + 'x' + side + ') + Double Helice + Son !';
+    ctx.drawImage(pureCv, ox, 110);
+    window._lastPng = null; window._lastWav = creerWavBlob(oct); pureCv.toBlob(b => { window._lastPng = b; document.getElementById('btnSharePng').style.display = 'block'; }, 'image/png'); document.getElementById('btnShareWav').style.display = 'block'; enregistrerSucces('gen', 1); jouerNotes(oct); res.innerText = '✅ Badge Bio-PiCode (' + side + 'x' + side + ') + Double Helice + Son !';
 }
 async function ouvrirCam() {
     const r = document.getElementById('res');
@@ -240,7 +249,7 @@ async function capturerCam() {
     const out = document.getElementById('cvOut'); out.width = 250; out.height = 250; out.style.display = 'block';
     const octx = out.getContext('2d'); octx.drawImage(cv, 0, 0, 250, 250);
     r.innerText = 'Analyse de la photo...';
-    window._lastSource='img';document.getElementById('btnRetry').style.display='block';afficherMsg(await analyserCanvas(cv, octx));
+    window._lastSource='img';document.getElementById('btnRetry').style.display='block';await afficherMsg(await analyserCanvas(cv, octx));
     btn.innerText = '2. Prendre la Photo & Decoder';
 }
 async function partagerFichier(kind) {
@@ -260,10 +269,10 @@ async function relancerScan() { if (window._lastSource === 'mic' && window._stop
     if (window._lastSource === 'img') {
         r.innerText = 'Nouvelle lecture de l image...';
         const cv = document.getElementById('cv'), out = document.getElementById('cvOut');
-        afficherMsg(await analyserCanvas(cv, out.getContext('2d')));
+        await afficherMsg(await analyserCanvas(cv, out.getContext('2d')));
     } else if (window._lastSource === 'wav' && window._lastAudBuf) {
         r.innerText = 'Nouvelle lecture de l audio...';
-        afficherMsg(await decoderWavBuffer(window._lastAudBuf));
+        await afficherMsg(await decoderWavBuffer(window._lastAudBuf));
     }
 }
 async function decoderWavBuffer(buf) {
@@ -324,7 +333,7 @@ async function ecouterMic() {
                             }
                             const oct = new Array();
                             for (let i=0; i+3<notes.length; i+=4) oct.push((notes.at(i)<<6)|(notes.at(i+1)<<4)|(notes.at(i+2)<<2)|notes.at(i+3));
-                            afficherMsg(await dec(oct, document.getElementById('mdp').value));
+                            await afficherMsg(await dec(oct, document.getElementById('mdp').value));
                         };
                         if (pcm.length >= ctx.sampleRate * 18.0) window._stopMicNow();
                     };
@@ -334,9 +343,9 @@ async function ecouterMic() {
         }, 35);
     } catch(e) { r.innerText = 'Micro : ' + e.message; }
 }
-const loadImg = async (f) => { if(!f)return; document.getElementById('res').innerText='Analyse image...'; const im=new Image(); im.onload=async function(){const cv=document.getElementById('cv');const sc=1;cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);const out=document.getElementById('cvOut');out.width=250;out.height=250;out.style.display='block';const octx=out.getContext('2d');octx.drawImage(cv,0,0,250,250);window._lastSource='img';document.getElementById('btnRetry').style.display='block';afficherMsg(await analyserCanvas(cv,octx));}; im.src=URL.createObjectURL(f); };
+const loadImg = async (f) => { if(!f)return; document.getElementById('res').innerText='Analyse image...'; const im=new Image(); im.onload=async function(){const cv=document.getElementById('cv');const sc=1;cv.width=Math.round(im.width*sc);cv.height=Math.round(im.height*sc);cv.getContext('2d').drawImage(im,0,0,cv.width,cv.height);const out=document.getElementById('cvOut');out.width=250;out.height=250;out.style.display='block';const octx=out.getContext('2d');octx.drawImage(cv,0,0,250,250);window._lastSource='img';document.getElementById('btnRetry').style.display='block';await afficherMsg(await analyserCanvas(cv,octx));}; im.src=URL.createObjectURL(f); };
 document.getElementById('fileImg').onchange = e => { loadImg(e.target.files.item(0)); e.target.value=''; };
-document.getElementById('fileAud').onchange = async function(e) { const f=e.target.files.item(0); if(!f)return; document.getElementById('res').innerText='Decodage audio...'; const AC=window.AudioContext||window.webkitAudioContext; const ctx=new AC(); const buf=await ctx.decodeAudioData(await f.arrayBuffer()); window._lastSource='wav';window._lastAudBuf=buf;document.getElementById('btnRetry').style.display='block';afficherMsg(await decoderWavBuffer(buf)); e.target.value=''; };
+document.getElementById('fileAud').onchange = async function(e) { const f=e.target.files.item(0); if(!f)return; document.getElementById('res').innerText='Decodage audio...'; const AC=window.AudioContext||window.webkitAudioContext; const ctx=new AC(); const buf=await ctx.decodeAudioData(await f.arrayBuffer()); window._lastSource='wav';window._lastAudBuf=buf;document.getElementById('btnRetry').style.display='block';await afficherMsg(await decoderWavBuffer(buf)); e.target.value=''; };
 function effacerMemoire() {
     document.getElementById('mdp').value = '';
     document.getElementById('msgIn').value = '';
