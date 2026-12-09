@@ -125,7 +125,19 @@ async function afficherMsg(msg) {
     if(msg.includes('OMEGA SEAL BROKEN'))enregistrerSucces('lvl',5);
     const adn = await genererGeneCle(document.getElementById('mdp').value);
     res.innerHTML = (msg.startsWith('http') ? '✅ LIEN : <a href="' + msg + '" target="_blank">' + msg + '</a>' : '✅ DÉCRYPTÉ : ' + msg)
-        + '<div style="margin-top:8px;padding-top:6px;border-top:1px solid #1e293b;font-size:11px;color:#38bdf8;font-family:monospace">🧬 ADN VÉRIFIÉ : ' + adn.slice(0, 27) + '...</div>';
+        + '<div style="margin-top:8px;padding-top:6px;border-top:1px solid #1e293b;font-size:11px;color:#38bdf8;font-family:monospace">🧬 ADN : ' + adn.slice(0, 27) + '...</div>'
+        + '<canvas id="cvResAdn" width="280" height="54" style="display:block;margin:6px auto 0 auto;background:#0f172a;border-radius:6px"></canvas>';
+    const cAdn = document.getElementById('cvResAdn');
+    if (cAdn) {
+        const cx = cAdn.getContext('2d'), C_ADN = {A:'#38bdf8', T:'#06b6d4', C:'#f43f5e', G:'#facc15'}, COMP = {A:'T', T:'A', C:'G', G:'C'};
+        for (let i = 0; i < 24; i++) {
+            const b1 = adn.charAt(i), b2 = COMP[b1], x = 14 + i * 11;
+            const y1 = 27 + Math.sin(i * 0.45) * 16, y2 = 27 - Math.sin(i * 0.45) * 16;
+            cx.strokeStyle = C_ADN[b1]; cx.lineWidth = 2; cx.beginPath(); cx.moveTo(x, y1); cx.lineTo(x, y2); cx.stroke();
+            cx.fillStyle = C_ADN[b1]; cx.beginPath(); cx.arc(x, y1, 3, 0, 7); cx.fill();
+            cx.fillStyle = C_ADN[b2]; cx.beginPath(); cx.arc(x, y2, 3, 0, 7); cx.fill();
+        }
+    }
 }
 function creerWavBlob(oct) {
     const F4 = Array.of(600, 1000, 1400, 1800), sr = 22050, notes = new Array();
@@ -226,7 +238,7 @@ async function analyserCanvas(cv, octx) {
     const px = (r, c, s) => avgPx(Math.round(x0+(c+0.5)*w/s), Math.round(y0+(r+0.5)*h/s));
     const TH = Array.of({r:15,g:23,b:42},{r:6,g:182,b:212},{r:244,g:63,b:94},{r:250,g:204,b:21});
     const distC = (a,b) => (a.r-b.r)**2+(a.g-b.g)**2+(a.b-b.b)**2;
-    const cands = []; for (let s=8; s<=50; s+=2) cands.push(s); for (const side of cands) {
+    const marge = Math.max(1, x0 - bx0); const est = Math.max(8, Math.round(w / marge)); const e2 = est % 2 ? est + 1 : est; const cands = [e2, e2-2, e2+2].filter(s => s>=8 && s<=54); for (let s=8; s<=54; s+=2) if (!cands.includes(s)) cands.push(s); for (const side of cands) {
         const ref = Array.of(px(0,0,side), px(0,side-1,side), px(side-1,0,side), px(side-1,side-1,side)), bits = new Array();
         if (distC(ref.at(0),TH.at(0))>18000 || distC(ref.at(1),TH.at(1))>25000 || distC(ref.at(2),TH.at(2))>25000 || distC(ref.at(3),TH.at(3))>25000) continue;
         for (let r=0; r<side; r++) for (let c=0; c<side; c++) {
