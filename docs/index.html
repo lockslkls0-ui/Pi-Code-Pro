@@ -226,7 +226,7 @@ async function analyserCanvas(cv, octx) {
             for (let k=0; k<4; k++) { const dist=(ref.at(k).r-p.r)**2+(ref.at(k).g-p.g)**2+(ref.at(k).b-p.b)**2; if(dist<minD){minD=dist;best=k;} }
             bits.push(best);
         }
-        const oct = new Array(); for (let i=0; i+3<bits.length; i+=4) oct.push((bits.at(i)<<6)|(bits.at(i+1)<<4)|(bits.at(i+2)<<2)|bits.at(i+3));
+        const oct = new Array(); for (let i=0; i+3<bits.length; i+=4) oct.push((bits.at(i)<<6)|(bits.at(i+1)<<4)|(bits.at(i+2)<<2)|bits.at(i+3)); while (oct.length > 4 && oct.at(-1) === 0) oct.pop();
         document.getElementById('res').innerText = '⏳ Grille ' + side + 'x' + side + ' detectee : dechiffrement Pi+ADN...'; await new Promise(r => setTimeout(r, 20)); const msg = await dec(oct, document.getElementById('mdp').value); if (msg) return msg;
     }
     return null;
