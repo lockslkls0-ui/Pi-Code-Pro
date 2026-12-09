@@ -3,8 +3,18 @@
 <button type='button' style='width:auto;padding:6px 12px;background:#334155;color:#fff;font-size:13px' onclick='setLang("en")'>EN</button>
 <button type='button' style='width:auto;padding:6px 12px;background:#334155;color:#fff;font-size:13px' onclick='setLang("es")'>ES</button>
 </div><h2>Pi-Code Studio Mobile</h2>
+<div id='modalProfil' style='display:none;position:fixed;inset:0;background:rgba(2,6,23,0.92);z-index:999;padding:20px;overflow-y:auto'>
+<div style='background:#1e293b;border:2px solid #facc15;border-radius:16px;max-width:420px;margin:20px auto;padding:18px;text-align:center'>
+<h3 style='color:#facc15;margin:0 0 10px 0'>Passeport Bio-Cryptographique</h3>
+<canvas id='cvBigAvatar' width='120' height='120' style='border-radius:12px;border:3px solid #06b6d4;background:#0f172a'></canvas>
+<div id='profilDetails' style='color:#e2e8f0;font-size:14px;margin:12px 0;line-height:1.6'></div>
+<hr style='border-color:#334155'>
+<div style='color:#38bdf8;font-weight:bold;font-size:13px;margin-bottom:8px'>Collection Pi-Icones Symetriques (Pi & Nombre d'Or)</div>
+<div id='galeriePicones' style='display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px'></div>
+<button type='button' style='background:#f43f5e;color:#fff;font-weight:bold' onclick='document.getElementById("modalProfil").style.display="none"'>Fermer le Passeport</button>
+</div></div>
 <div id='passportBox' style='background:#1e293b;border:1px solid #334155;border-radius:14px;padding:10px;max-width:440px;margin:0 auto 10px auto;display:flex;align-items:center;gap:12px;text-align:left'>
-<canvas id='cvBlason' width='56' height='56' style='border-radius:8px;border:2px solid #facc15;flex-shrink:0;background:#0f172a'></canvas>
+<canvas id='cvBlason' width='56' height='56' onclick='ouvrirProfil()' title='Cliquer pour voir le profil complet' style='border-radius:8px;border:2px solid #facc15;flex-shrink:0;background:#0f172a'></canvas>
 <div style='flex:1;font-size:13px'>
 <input type='text' id='pseudoIn' placeholder='Pseudo joueur (facultatif)' style='width:100%;padding:6px 8px;margin:0 0 4px 0;font-size:13px' onchange='majPasseport()'>
 <div id='statsJoueur' style='color:#38bdf8;font-weight:bold'>Codes: 0 | Defis: 0/5</div>
@@ -336,22 +346,63 @@ async function exporterAppSurvie() {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'PiCode_Survie_Offline.html';
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
 }
-function majPasseport() {
+const PICONES_SHOP = [
+    {id:'lockss', nom:'LOCKSS #00 (HHHYVLGRN)', prix:0, grid:[2,0,2,2,0,2, 2,0,1,1,0,2, 3,1,2,2,1,3, 3,3,2,2,3,3, 0,0,1,1,0,0, 1,0,0,0,0,1]},
+    {id:'pi_01', nom:'Pi Sym #365984', prix:0, grid:[0,1,2,2,1,0, 1,3,0,0,3,1, 2,0,3,3,0,2, 2,0,3,3,0,2, 1,3,0,0,3,1, 0,1,2,2,1,0]},
+    {id:'or_01', nom:'Phi Sym #006711', prix:2, grid:[3,0,1,1,0,3, 0,2,3,3,2,0, 1,3,2,2,3,1, 0,1,0,0,1,0, 2,3,1,1,3,2, 3,0,2,2,0,3]},
+    {id:'or_02', nom:'Phi Sym #093092', prix:5, grid:[1,2,0,0,2,1, 2,3,1,1,3,2, 0,1,3,3,1,0, 3,2,0,0,2,3, 1,0,2,2,0,1, 2,1,3,3,1,2]},
+    {id:'pi_02', nom:'Pi Sym #596687', prix:10, grid:[2,3,1,1,3,2, 3,0,2,2,0,3, 1,2,3,3,2,1, 1,2,3,3,2,1, 3,0,2,2,0,3, 2,3,1,1,3,2]},
+    {id:'omega', nom:'Sceau Omega', prix:25, grid:[3,3,0,0,3,3, 3,2,1,1,2,3, 0,1,3,3,1,0, 0,1,3,3,1,0, 3,2,1,1,2,3, 3,3,0,0,3,3]}
+];
+function dessinerGrille6x6(cv, g6) {
+    const ctx = cv.getContext('2d'), sz = cv.width / 6;
+    for (let r=0; r<6; r++) for (let c=0; c<6; c++) { ctx.fillStyle = COLS.at(g6[r*6+c]); ctx.fillRect(c*sz, r*sz, sz, sz); }
+}
+async function majPasseport() {
     const p = (document.getElementById('pseudoIn').value || '').trim();
     const st = JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}');
     localStorage.setItem('picode_pseudo', p);
     const cv = document.getElementById('cvBlason'), ctx = cv.getContext('2d');
-    ctx.fillStyle = '#0f172a'; ctx.fillRect(0,0,56,56);
-    let h = 2166136261;
-    const seed = 'PLAYER_8X8_' + (p || 'ANON');
-    for (let i=0; i<seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
-    for (let r=0; r<8; r++) for (let c=0; c<4; c++) {
-        h = (Math.imul(h ^ (r*8+c), 1664525) + 1013904223) >>> 0;
-        ctx.fillStyle = COLS.at(h & 3);
-        ctx.fillRect(c*7, r*7, 7, 7); ctx.fillRect((7-c)*7, r*7, 7, 7);
+    const customId = localStorage.getItem('picode_avatar');
+    const low = p.toLowerCase();
+    if (low === 'lockss' || low === 'lockslks' || customId === 'lockss') {
+        dessinerGrille6x6(cv, PICONES_SHOP[0].grid);
+    } else if (customId && PICONES_SHOP.find(x => x.id === customId)) {
+        dessinerGrille6x6(cv, PICONES_SHOP.find(x => x.id === customId).grid);
+    } else {
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('PICODE_UNIQUE_6X6_' + (p || 'VISITEUR')));
+        const u8 = new Uint8Array(buf), g6 = [];
+        for (let r=0; r<6; r++) {
+            const row = [u8[r*3]&3, u8[r*3+1]&3, u8[r*3+2]&3];
+            g6.push(...row, row[2], row[1], row[0]);
+        }
+        dessinerGrille6x6(cv, g6);
     }
     const rang = st.lvl.includes(5) ? ' [MAITRE OMEGA]' : (st.lvl.length ? ' [Explorateur]' : '');
     document.getElementById('statsJoueur').innerText = 'Codes: ' + st.gen + ' | Defis: ' + st.lvl.length + '/5' + rang;
+}
+function ouvrirProfil() {
+    const p = (document.getElementById('pseudoIn').value || 'Visiteur').trim();
+    const st = JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}');
+    const big = document.getElementById('cvBigAvatar');
+    big.getContext('2d').imageSmoothingEnabled = false;
+    big.getContext('2d').drawImage(document.getElementById('cvBlason'), 0, 0, 120, 120);
+    const rang = st.lvl.includes(5) ? 'MAITRE OMEGA' : (st.lvl.length ? 'Explorateur Bio-Crypto' : 'Initie');
+    document.getElementById('profilDetails').innerHTML = `<b>Utilisateur :</b> ${p}<br><b>Rang :</b> ${rang}<br><b>Messages Chiffres :</b> ${st.gen}<br><b>Chasse au Tresor :</b> ${st.lvl.length}/5 niveaux`;
+    const gal = document.getElementById('galeriePicones'); gal.innerHTML = '';
+    PICONES_SHOP.forEach(item => {
+        if (item.id === 'lockss' && !p.toLowerCase().startsWith('lock')) return;
+        const ok = st.gen >= item.prix || item.id === 'lockss';
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'background:#0f172a;padding:6px;border-radius:8px;border:1px solid ' + (ok ? '#06b6d4' : '#475569') + ';cursor:pointer;font-size:10px';
+        const c = document.createElement('canvas'); c.width = 48; c.height = 48; dessinerGrille6x6(c, item.grid);
+        wrap.appendChild(c);
+        const lbl = document.createElement('div'); lbl.innerText = ok ? item.nom : `🔒 ${item.prix} codes`; lbl.style.color = ok ? '#facc15' : '#94a3b8';
+        wrap.appendChild(lbl);
+        wrap.onclick = () => { if (ok) { localStorage.setItem('picode_avatar', item.id); majPasseport(); ouvrirProfil(); } };
+        gal.appendChild(wrap);
+    });
+    document.getElementById('modalProfil').style.display = 'block';
 }
 function enregistrerSucces(type, val) {
     const st = JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}');
