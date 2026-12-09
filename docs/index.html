@@ -118,15 +118,19 @@ async function dec(oct, m) {
 async function afficherMsg(msg) {
     const res = document.getElementById('res');
     if (!msg) { res.innerText = '❌ Code illisible ou mot de passe incorrect'; return; }
+    const isOmega = msg.includes('OMEGA SEAL BROKEN');
+    const banner = isOmega ? '<div style="background:linear-gradient(90deg,#facc15,#f59e0b);color:#0f172a;font-weight:bold;padding:8px;border-radius:8px;margin-bottom:8px;text-align:center">🏆 SCEAU OMÉGA BRISÉ — RANG GRAND MAÎTRE DÉBLOQUÉ !</div>' : '';
+    res.innerHTML = banner + (msg.startsWith('http') ? '✅ LIEN : <a href="' + msg + '" target="_blank">' + msg + '</a>' : '✅ DÉCRYPTÉ : ' + msg)
+        + '<div id="adnRevealZone" style="margin-top:8px;padding-top:6px;border-top:1px solid #1e293b;font-size:11px;color:#38bdf8;font-family:monospace">🧬 Calcul de la double hélice ADN...</div>'
+        + '<canvas id="cvResAdn" width="280" height="54" style="display:block;margin:6px auto 0 auto;background:#0f172a;border-radius:6px"></canvas>';
     if(msg.includes('LEVEL 1 CLEARED'))enregistrerSucces('lvl',1);
     if(msg.includes('LEVEL 2 CLEARED'))enregistrerSucces('lvl',2);
     if(msg.includes('LEVEL 3 CLEARED'))enregistrerSucces('lvl',3);
     if(msg.includes('LEVEL 4 CLEARED'))enregistrerSucces('lvl',4);
-    if(msg.includes('OMEGA SEAL BROKEN'))enregistrerSucces('lvl',5);
+    if(isOmega)enregistrerSucces('lvl',5);
     const adn = await genererGeneCle(document.getElementById('mdp').value);
-    res.innerHTML = (msg.startsWith('http') ? '✅ LIEN : <a href="' + msg + '" target="_blank">' + msg + '</a>' : '✅ DÉCRYPTÉ : ' + msg)
-        + '<div style="margin-top:8px;padding-top:6px;border-top:1px solid #1e293b;font-size:11px;color:#38bdf8;font-family:monospace">🧬 ADN : ' + adn.slice(0, 27) + '...</div>'
-        + '<canvas id="cvResAdn" width="280" height="54" style="display:block;margin:6px auto 0 auto;background:#0f172a;border-radius:6px"></canvas>';
+    const z = document.getElementById('adnRevealZone');
+    if (z) z.innerText = '🧬 ADN : ' + adn.slice(0, 27) + '...';
     const cAdn = document.getElementById('cvResAdn');
     if (cAdn) {
         const cx = cAdn.getContext('2d'), C_ADN = {A:'#38bdf8', T:'#06b6d4', C:'#f43f5e', G:'#facc15'}, COMP = {A:'T', T:'A', C:'G', G:'C'};
@@ -528,7 +532,7 @@ function ouvrirProfil() {
     const gal = document.getElementById('galeriePicones'); gal.innerHTML = '';
     PICONES_SHOP.forEach(item => {
         if (item.id === 'lockss' && !p.toLowerCase().startsWith('lock')) return;
-        const ok = st.gen >= item.prix || item.id === 'lockss';
+        const ok = st.gen >= item.prix || item.id === 'lockss' || (item.id === 'omega' && st.lvl.includes(5));
         const wrap = document.createElement('div');
         wrap.style.cssText = 'background:#0f172a;padding:6px;border-radius:8px;border:1px solid ' + (ok ? '#06b6d4' : '#475569') + ';cursor:pointer;font-size:10px';
         const c = document.createElement('canvas'); c.width = 48; c.height = 48; dessinerGrille6x6(c, item.grid);
