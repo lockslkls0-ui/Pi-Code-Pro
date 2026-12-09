@@ -12,7 +12,8 @@
 <input type='password' id='accPass' placeholder='Mot de passe du compte (protection blason)' style='width:95%;padding:10px;margin:4px auto;font-size:14px'>
 <div style='display:flex;gap:6px;margin:6px auto;width:95%'>
 <button type='button' style='background:#22c55e;color:#0f172a;font-weight:bold;padding:10px;font-size:13px' onclick='validerCompte()'>Creer / Deverrouiller</button>
-<button type='button' style='background:#64748b;color:#fff;font-weight:bold;padding:10px;font-size:13px' onclick='modeAnonyme()'>Mode Anonyme</button>
+<button type='button' style='background:#f59e0b;color:#0f172a;font-weight:bold;padding:10px;font-size:12px' onclick='changerMdpCompte()'>Changer MDP</button>
+<button type='button' style='background:#64748b;color:#fff;font-weight:bold;padding:10px;font-size:12px' onclick='modeAnonyme()'>Anonyme</button>
 </div>
 <div style='display:flex;gap:6px;margin:4px auto;width:95%'>
 <button type='button' style='background:#06b6d4;color:#0f172a;font-weight:bold;padding:9px;font-size:12px' onclick='sauverCompteFichier()'>Sauver Compte (.picode)</button>
@@ -395,17 +396,53 @@ async function majPasseport() {
     document.getElementById('statsJoueur').innerText = 'Codes: ' + st.gen + ' | Defis: ' + st.lvl.length + '/5' + rang;
 }
 
+const LOCKSS_SEAL = '375a94c9770f82e67b58ceb24db2be461b344cfb6b676a76a56bdc418a1cc6b8';
+async function calcHashCompte(u, pw) {
+    const norm = u.toLowerCase().startsWith('lockslks') ? 'lockss' : u.toLowerCase();
+    const hBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(norm + '::' + pw));
+    return Array.from(new Uint8Array(hBuf)).map(b => b.toString(16).padStart(2,'0')).join('');
+}
 async function validerCompte() {
     const u = (document.getElementById('accUser').value || '').trim();
     const pw = document.getElementById('accPass').value || '';
     if (!u || !pw) { alert('Entre un pseudo et un mot de passe (ou clique sur Mode Anonyme).'); return; }
-    const hBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(u.toLowerCase() + '::' + pw));
-    const hex = Array.from(new Uint8Array(hBuf)).map(b => b.toString(16).padStart(2,'0')).join('');
+    const low = u.toLowerCase();
+    const hex = await calcHashCompte(u, pw);
+    const reg = JSON.parse(localStorage.getItem('picode_registry') || '{}');
+    const customLockss = localStorage.getItem('picode_lockss_override') || LOCKSS_SEAL;
+    if ((low === 'lockss' || low === 'lockslks') && hex !== customLockss) {
+        alert('⚠️ Ce nom est déjà pris (Identité protégée).\nÊtes-vous ' + u + ' ? Veuillez charger votre profil ou entrer le bon mot de passe.');
+        return;
+    }
+    if (reg[low] && reg[low] !== hex) {
+        alert('⚠️ Ce nom est déjà pris sur cet appareil.\nÊtes-vous ' + u + ' ? Entrez le bon mot de passe ou chargez votre fichier .picode.');
+        return;
+    }
+    reg[low] = hex;
+    localStorage.setItem('picode_registry', JSON.stringify(reg));
     localStorage.setItem('picode_pseudo', u);
     localStorage.setItem('picode_acc_hash', hex);
     document.getElementById('pseudoIn').value = u + ' [Verifie]';
     await majPasseport();
     ouvrirProfil();
+}
+async function changerMdpCompte() {
+    const u = localStorage.getItem('picode_pseudo');
+    if (!u) { alert('Connecte-toi d abord a un compte.'); return; }
+    const oldPw = prompt('Entre ton mot de passe actuel :') || '';
+    const oldHex = await calcHashCompte(u, oldPw);
+    if (oldHex !== localStorage.getItem('picode_acc_hash')) { alert('Mot de passe actuel incorrect.'); return; }
+    const newPw = prompt('Entre ton nouveau mot de passe :') || '';
+    if (!newPw) return;
+    const newHex = await calcHashCompte(u, newPw);
+    const low = u.toLowerCase();
+    const reg = JSON.parse(localStorage.getItem('picode_registry') || '{}');
+    reg[low] = newHex;
+    localStorage.setItem('picode_registry', JSON.stringify(reg));
+    localStorage.setItem('picode_acc_hash', newHex);
+    if (low === 'lockss' || low === 'lockslks') localStorage.setItem('picode_lockss_override', newHex);
+    alert('✅ Mot de passe mis a jour ! Pense a re-sauvegarder ton fichier .picode.');
+    await majPasseport(); ouvrirProfil();
 }
 async function modeAnonyme() {
     localStorage.removeItem('picode_pseudo');
