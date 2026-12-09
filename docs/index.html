@@ -101,7 +101,7 @@ async function getFlux(mdp, taille, legacy=false) {
     return Array.from({length:taille}, (_, i) => (bits.at(i % bits.length) ^ (piCache.at(i % piCache.length) * 17) ^ (i * 13)) % 256);
 }
 async function decMode(oct, m, legacy, useEcc) {
-    const data = useEcc ? eccDecode(oct) : oct;
+    let data = oct; if (useEcc) { const eln = (oct.at(0) << 8) | oct.at(1); if (eln < 7 || eln > oct.length - 2) return null; data = eccDecode(oct.slice(2, 2 + eln)); }
     if (data.length < 4) return null;
     const fl = await getFlux(m, data.length, legacy);
     const cl = data.map((b, i) => b ^ fl.at(i));
@@ -159,7 +159,7 @@ async function chiffrerMobile() {
     const clair = new Uint8Array(ln + 3); clair.set(Uint8Array.of(ln >> 8, ln & 255), 0); clair.set(raw, 2);
     let s = 0; for (let i = 0; i < ln; i++) s = (s + raw.at(i)) % 256; clair.set(Uint8Array.of(s), ln + 2);
     const fl = await getFlux(document.getElementById('mdp').value, clair.length);
-    const oct = eccEncode(Array.from(clair, (b, i) => b ^ fl.at(i)));
+    const rawEnc = eccEncode(Array.from(clair, (b, i) => b ^ fl.at(i))); const oct = Array.of((rawEnc.length >> 8) & 255, rawEnc.length & 255, ...rawEnc);
     const bits = new Array(); oct.forEach(b => Array.of(6,4,2,0).forEach(sh => bits.push((b>>sh)&3)));
     let side = 8; while (side*side - 4 < bits.length) side += 2;
     while (bits.length < side*side - 4) bits.push(0);
@@ -226,7 +226,7 @@ async function analyserCanvas(cv, octx) {
             for (let k=0; k<4; k++) { const dist=(ref.at(k).r-p.r)**2+(ref.at(k).g-p.g)**2+(ref.at(k).b-p.b)**2; if(dist<minD){minD=dist;best=k;} }
             bits.push(best);
         }
-        const oct = new Array(); for (let i=0; i+3<bits.length; i+=4) oct.push((bits.at(i)<<6)|(bits.at(i+1)<<4)|(bits.at(i+2)<<2)|bits.at(i+3)); while (oct.length > 4 && oct.at(-1) === 0) oct.pop();
+        const oct = new Array(); for (let i=0; i+3<bits.length; i+=4) oct.push((bits.at(i)<<6)|(bits.at(i+1)<<4)|(bits.at(i+2)<<2)|bits.at(i+3));
         document.getElementById('res').innerText = '⏳ Grille ' + side + 'x' + side + ' detectee : dechiffrement Pi+ADN...'; await new Promise(r => setTimeout(r, 20)); const msg = await dec(oct, document.getElementById('mdp').value); if (msg) return msg;
     }
     return null;
