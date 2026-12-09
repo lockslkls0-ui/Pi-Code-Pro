@@ -288,23 +288,34 @@ async function relancerScan() { if (window._lastSource === 'mic' && window._stop
     }
 }
 async function decoderWavBuffer(buf) {
-    const F4 = Array.of(600, 1000, 1400, 1800);
-    const sr = buf.sampleRate, ch = buf.getChannelData(0), pSync = Math.floor(sr*0.30), pNote = Math.floor(sr*0.14), notes = new Array();
-    const maxNotes = Math.floor((ch.length - pSync) / pNote);
-    for (let i=0; i<maxNotes; i++) {
-        const deb = pSync + i*pNote + Math.floor(pNote*0.15), N = Math.floor(pNote*0.7);
-        if (deb + N >= ch.length) break;
-        let bestN = 0, maxMag = -1;
-        for (let fIdx=0; fIdx<4; fIdx++) {
-            const w = 2*Math.PI*F4.at(fIdx)/sr; let re=0, im=0;
-            for (let n=0; n<N; n++) { re += ch.at(deb+n)*Math.cos(w*n); im -= ch.at(deb+n)*Math.sin(w*n); }
-            if (re*re + im*im > maxMag) { maxMag = re*re + im*im; bestN = fIdx; }
+    const F4 = Array.of(600, 1000, 1400, 1800), sr = buf.sampleRate, ch = buf.getChannelData(0);
+    const mdp = document.getElementById('mdp').value;
+    let startBeep = 0;
+    for (let i = 0; i < Math.min(ch.length, sr * 3); i++) { if (Math.abs(ch.at(i)) > 0.15) { startBeep = i; break; } }
+    for (const offSec of [0.30, 0.25, 0.35, 0.40, 0.50, 0.20, 0.60]) {
+        for (const noteSec of [0.14, 0.15, 0.12, 0.16, 0.10]) {
+            const pSync = startBeep + Math.floor(sr * offSec), pNote = Math.floor(sr * noteSec);
+            const maxNotes = Math.min(1600, Math.floor((ch.length - pSync) / pNote));
+            if (maxNotes < 28) continue;
+            const notes = new Array();
+            for (let i = 0; i < maxNotes; i++) {
+                const deb = pSync + i * pNote + Math.floor(pNote * 0.15), N = Math.floor(pNote * 0.7);
+                if (deb + N >= ch.length) break;
+                let bestN = 0, maxMag = -1;
+                for (let fIdx = 0; fIdx < 4; fIdx++) {
+                    const w = 2 * Math.PI * F4.at(fIdx) / sr; let re = 0, im = 0;
+                    for (let n = 0; n < N; n++) { re += ch.at(deb + n) * Math.cos(w * n); im -= ch.at(deb + n) * Math.sin(w * n); }
+                    if (re * re + im * im > maxMag) { maxMag = re * re + im * im; bestN = fIdx; }
+                }
+                notes.push(bestN);
+            }
+            const oct = new Array();
+            for (let i = 0; i + 3 < notes.length; i += 4) oct.push((notes.at(i) << 6) | (notes.at(i + 1) << 4) | (notes.at(i + 2) << 2) | notes.at(i + 3));
+            const res = await dec(oct, mdp);
+            if (res) return res;
         }
-        notes.push(bestN);
     }
-    const oct = new Array();
-    for (let i=0; i+3<notes.length; i+=4) oct.push((notes.at(i)<<6)|(notes.at(i+1)<<4)|(notes.at(i+2)<<2)|notes.at(i+3));
-    return await dec(oct, document.getElementById('mdp').value);
+    return null;
 }
 async function ecouterMic() {
     const r = document.getElementById('res'), F4 = Array.of(600, 1000, 1400, 1800);
