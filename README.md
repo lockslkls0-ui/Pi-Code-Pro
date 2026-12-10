@@ -2,6 +2,8 @@
 
 **[🇬🇧 Launch Mobile App (Offline PWA)](https://lockslkls0-ui.github.io/Pi-Code-Pro/)** | **[🇫🇷 Ouvrir l'Application Mobile](https://lockslkls0-ui.github.io/Pi-Code-Pro/)**
 
+📄 **[Whitepaper (EN)](WHITEPAPER.md)** | 🧭 **[Guide Survie (FR)](SURVIE_TERRAIN.md)** | 🧭 **[Field Survival Guide (EN)](FIELD_SURVIVAL_GUIDE.md)**
+
 **Pi-Code Pro** is a zero-server, off-grid communication tool built for crisis resilience. It turns any message or GPS coordinate (up to 500 chars) into a **4-color Bio-Crypto Matrix** and a **4-frequency Acoustic Signal (`600–1800 Hz`)** transmittable via radio, walkie-talkie, Bluetooth, or print.
 
 ## 🧩 Global Cryptographic Treasure Hunt / Chasse au Trésor Mondiale (5 Levels)
