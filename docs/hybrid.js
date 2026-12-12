@@ -126,6 +126,66 @@ async function publierPresenceLive() {
     const pubId = await getMonPubId();
     window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), ts:Date.now()}));
 }
+function majBtnNotif() {
+    const b = document.getElementById('btnNotifPerm');
+    if (!b || !('Notification' in window)) return;
+    if (Notification.permission === 'granted') { b.innerText = '🔔 Alertes : ON'; b.style.background = '#0ea5e9'; b.style.color = '#0f172a'; }
+    else if (Notification.permission === 'denied') { b.innerText = '🔕 Bloquees'; b.style.background = '#64748b'; b.style.color = '#fff'; }
+}
+async function demanderPermNotif() {
+    if (!('Notification' in window)) { alert('Notifications non supportees sur ce navigateur.'); return; }
+    const perm = await Notification.requestPermission();
+    majBtnNotif();
+    if (perm === 'granted') {
+        envoyerNotifSysteme('Pi-Code Pro', 'Alertes systeme activees ! Vous recevrez les notifications meme en arriere-plan.', null);
+    }
+}
+async function envoyerNotifSysteme(titre, corps, peerId) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const opts = { body: corps, vibrate: Array.of(200, 100, 200), tag: 'picode_' + (peerId || 'sys'), renotify: true, data: { peerId } };
+    try {
+        if ('serviceWorker' in navigator) {
+            const reg = await navigator.serviceWorker.ready;
+            if (reg && reg.showNotification) { await reg.showNotification(titre, opts); return; }
+        }
+        const n = new Notification(titre, opts);
+        n.onclick = () => { window.focus(); if (peerId) { basculerInbox(true); ouvrirConversation(peerId); } n.close(); };
+    } catch(e) {}
+}
+
+function jouerNotifSonore() {
+    try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        const ctx = new Ctx();
+        const osc = ctx.createOscillator(), gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        osc.frequency.setValueAtTime(1320, ctx.currentTime + 0.09);
+        gain.gain.setValueAtTime(0.12, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(); osc.stop(ctx.currentTime + 0.25);
+        if (navigator.vibrate) navigator.vibrate([80, 40, 80]);
+    } catch(e) {}
+}
+function afficherPopupMsg(peerId, peerName, msgObj) {
+    let pop = document.getElementById('picodeToastPopup');
+    if (!pop) {
+        pop = document.createElement('div');
+        pop.id = 'picodeToastPopup';
+        pop.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9999;background:#0f172a;border:2px solid #facc15;color:#f8fafc;padding:10px 14px;border-radius:12px;box-shadow:0 10px 25px rgba(0,0,0,0.6);display:flex;align-items:center;gap:10px;max-width:92vw;font-family:sans-serif;font-size:12px';
+        document.body.appendChild(pop);
+    }
+    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const apercu = msgObj.type === 'TEXTE' ? esc(msgObj.texte).slice(0, 32) + (msgObj.texte.length > 32 ? '...' : '') : '🔐 Pi-Code chiffre recu';
+    pop.innerHTML = '<span>🔔 <b>' + esc(peerName || 'Contact') + '</b> : ' + apercu + '</span>' +
+        '<button type="button" onclick="basculerInbox(true);ouvrirConversation(\'' + peerId + '\');document.getElementById(\'picodeToastPopup\').style.display=\'none\'" style="width:auto;margin:0;padding:4px 10px;background:#facc15;color:#0f172a;font-weight:bold;border-radius:8px;font-size:11px">Ouvrir</button>';
+    pop.style.display = 'flex';
+    clearTimeout(window._toastTimer);
+    window._toastTimer = setTimeout(() => { if (pop) pop.style.display = 'none'; }, 5500);
+}
+
 function ajouterMsgThread(peerId, peerName, msgObj, isIncoming) {
     if (!peerId) peerId = 'inconnu_' + (peerName || 'user');
     if (!window._threads[peerId]) window._threads[peerId] = { user: peerName || 'Contact', unread: 0, msgs: [] };
@@ -133,6 +193,10 @@ function ajouterMsgThread(peerId, peerName, msgObj, isIncoming) {
     window._threads[peerId].msgs.push(msgObj);
     if (window._threads[peerId].msgs.length > 40) window._threads[peerId].msgs.shift();
     if (isIncoming) {
+        jouerNotifSonore();
+        afficherPopupMsg(peerId, window._threads[peerId].user, msgObj);
+        const corpsSys = msgObj.type === 'TEXTE' ? msgObj.texte : '🔐 Nouveau Pi-Code chiffre recu';
+        envoyerNotifSysteme('📩 Message de ' + (window._threads[peerId].user || 'Contact'), corpsSys, peerId);
         const dr = document.getElementById('inboxDrawer');
         if (!dr || dr.style.display === 'none' || window._activeThread !== peerId) {
             window._threads[peerId].unread = (window._threads[peerId].unread || 0) + 1;
@@ -301,4 +365,4 @@ async function lireInboxLive(pid, idx) {
         await afficherMsg(await decoderWavBuffer(buf));
     } catch(e) { res.innerText = '❌ Erreur lecture audio Pi-Code'; }
 }
-setTimeout(initRadarHybride, 600);
+setTimeout(() => { majBtnNotif(); initRadarHybride(); }, 600);
