@@ -235,7 +235,7 @@ function ajouterMsgThread(peerId, peerName, msgObj, isIncoming) {
     window._threads[peerId].msgs.push(msgObj);
     if (window._threads[peerId].msgs.length > 40) window._threads[peerId].msgs.shift();
     if (isIncoming) {
-        jouerNotifSonore();
+        const eqSon = getEtatPoints().saved.son; if (eqSon) jouerCarillonBoutique(eqSon); else jouerNotifSonore();
         afficherPopupMsg(peerId, window._threads[peerId].user, msgObj);
         const corpsSys = msgObj.type === 'TEXTE' ? msgObj.texte : '🔐 Nouveau Pi-Code chiffre recu';
         envoyerNotifSysteme('📩 Message de ' + (window._threads[peerId].user || 'Contact'), corpsSys, peerId);
@@ -373,20 +373,32 @@ function rendreInboxLive() {
 
 // === ETAPE 2 : MOTEUR PI-POINTS & PARRAINAGE ===
 const CATALOGUE_BOUTIQUE = [
-    { id: 'theme_default',  cat: 'theme', nom: '🎨 Theme Cyber-Nuit (Defaut)', prix: 0, bg: '#020617', card: '#0f172a' },
-    { id: 'theme_lagon',    cat: 'theme', nom: '🌊 Theme Lagon Pacifique', prix: 1500, bg: '#021b24', card: '#063342' },
-    { id: 'theme_matrix',   cat: 'theme', nom: '🟩 Theme Hacker Matrix', prix: 2500, bg: '#021205', card: '#052e16' },
-    { id: 'theme_amber',    cat: 'theme', nom: '🟧 Theme Survie Tactique Ambre', prix: 3500, bg: '#170d02', card: '#291504' },
-    { id: 'theme_abyss',    cat: 'theme', nom: '🌌 Theme Abysses Profondes', prix: 5000, bg: '#07031a', card: '#110838' },
-    { id: 'theme_neon',     cat: 'theme', nom: '🟪 Theme Neon Synthwave', prix: 6500, bg: '#120422', card: '#22073d' },
-    { id: 'theme_gold',     cat: 'theme', nom: '✨ Theme Obsidienne & Or Pur', prix: 10000, bg: '#0d0a04', card: '#1f1708' },
-    { id: 'cadre_emeraude', cat: 'cadre', nom: '💠 Cadre Radar Emeraude', prix: 2000 },
-    { id: 'cadre_plasma',   cat: 'cadre', nom: '⚡ Aura Plasma Radar', prix: 4500 },
-    { id: 'cadre_royal',    cat: 'cadre', nom: '👑 Couronne Royale Radar', prix: 7500 },
-    { id: 'cadre_omega',    cat: 'cadre', nom: '🔱 Sceau Absolu Radar', prix: 10000 },
-    { id: 'son_sonar',      cat: 'son',   nom: '📡 Carillon Sonar Sous-Marin', prix: 1800 },
-    { id: 'son_cristal',    cat: 'son',   nom: '🔮 Cloche de Cristal', prix: 3200 },
-    { id: 'son_droid',      cat: 'son',   nom: '🤖 Carillon Droide Spatial', prix: 5000 }
+    { id: 'theme_default',  cat: 'theme',  nom: '🎨 Theme Cyber-Nuit (Defaut)', prix: 0, bg: '#020617', card: '#0f172a' },
+    { id: 'theme_lagon',    cat: 'theme',  nom: '🌊 Theme Lagon Pacifique', prix: 1500, bg: '#021b24', card: '#063342' },
+    { id: 'theme_matrix',   cat: 'theme',  nom: '🟩 Theme Hacker Matrix', prix: 2500, bg: '#021205', card: '#052e16' },
+    { id: 'theme_amber',    cat: 'theme',  nom: '🟧 Theme Survie Tactique Ambre', prix: 3500, bg: '#170d02', card: '#291504' },
+    { id: 'theme_abyss',    cat: 'theme',  nom: '🌌 Theme Abysses Profondes', prix: 5000, bg: '#07031a', card: '#110838' },
+    { id: 'theme_neon',     cat: 'theme',  nom: '🟪 Theme Neon Synthwave', prix: 6500, bg: '#120422', card: '#22073d' },
+    { id: 'theme_gold',     cat: 'theme',  nom: '✨ Theme Obsidienne & Or Pur', prix: 10000, bg: '#0d0a04', card: '#1f1708' },
+    { id: 'aura_cyan',      cat: 'aura',   nom: '💫 Blason : Halo Cyber-Cyan', prix: 2200, css: '0 0 14px #06b6d4, inset 0 0 8px #06b6d4', brd: '2px solid #22d3ee' },
+    { id: 'aura_emeraude',  cat: 'aura',   nom: '🌿 Blason : Pulsation Emeraude', prix: 3800, css: '0 0 16px #10b981, inset 0 0 8px #10b981', brd: '2px solid #34d399' },
+    { id: 'aura_solaire',   cat: 'aura',   nom: '🔥 Blason : Flamme Solaire Or', prix: 6000, css: '0 0 18px #f59e0b, 0 0 6px #fef08a', brd: '2px solid #facc15' },
+    { id: 'aura_nebula',    cat: 'aura',   nom: '🌈 Blason : Nebuleuse Prismatique', prix: 8500, css: '0 0 18px #e879f9, 0 0 10px #38bdf8', brd: '2px solid #f0abfc' },
+    { id: 'grille_tactique',cat: 'grille', nom: '🎯 Grille : Viseur Tactique Vert', prix: 2500, css: '0 0 18px rgba(34,197,94,0.75)', brd: '3px solid #22c55e' },
+    { id: 'grille_or',      cat: 'grille', nom: '👑 Grille : Bordure Or Imperial', prix: 5500, css: '0 0 22px rgba(250,204,21,0.85)', brd: '3px solid #facc15' },
+    { id: 'grille_quantum', cat: 'grille', nom: '⚛️ Grille : Aura Quantique Violette', prix: 8000, css: '0 0 24px rgba(168,85,247,0.9)', brd: '3px solid #c084fc' },
+    { id: 'grille_absolu',  cat: 'grille', nom: '🔱 Grille : Sceau Absolu Plasma', prix: 12000, css: '0 0 28px #06b6d4, 0 0 14px #f43f5e', brd: '3px solid #38bdf8' },
+    { id: 'cadre_emeraude', cat: 'cadre',  nom: '💠 Badge Radar Emeraude', prix: 2000 },
+    { id: 'cadre_plasma',   cat: 'cadre',  nom: '⚡ Badge Aura Plasma Radar', prix: 4500 },
+    { id: 'cadre_royal',    cat: 'cadre',  nom: '👑 Badge Couronne Royale Radar', prix: 7500 },
+    { id: 'cadre_omega',    cat: 'cadre',  nom: '🔱 Badge Sceau Absolu Radar', prix: 10000 },
+    { id: 'son_sonar',      cat: 'son',    nom: '📡 Carillon Sonar Sous-Marin', prix: 1800 },
+    { id: 'son_harpe',      cat: 'son',    nom: '🎶 Carillon Harpe Celeste', prix: 2800 },
+    { id: 'son_cristal',    cat: 'son',    nom: '🔮 Carillon Cloche de Cristal', prix: 3200 },
+    { id: 'son_reacteur',   cat: 'son',    nom: '☢️ Alerte Reacteur Nucleaire', prix: 4200 },
+    { id: 'son_droid',      cat: 'son',    nom: '🤖 Carillon Droide Spatial', prix: 5000 },
+    { id: 'son_8bit',       cat: 'son',    nom: '🕹️ Fanfare Victoire 8-Bit', prix: 6500 },
+    { id: 'son_zen',        cat: 'son',    nom: '🏯 Gong Temple Zen', prix: 9000 }
 ];
 function getEtatPoints() {
     const st = JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}');
@@ -437,6 +449,8 @@ function acheterOuEquiper(itemId) {
         saved.spent = (saved.spent || 0) + it.prix; saved.owned.push(itemId);
     }
     if (it.cat === 'theme') saved.theme = itemId;
+    if (it.cat === 'aura') saved.aura = (saved.aura === itemId) ? '' : itemId;
+    if (it.cat === 'grille') saved.grille = (saved.grille === itemId) ? '' : itemId;
     if (it.cat === 'cadre') saved.cadre = (saved.cadre === itemId) ? '' : itemId;
     if (it.cat === 'son') { saved.son = (saved.son === itemId) ? '' : itemId; jouerCarillonBoutique(saved.son); }
     sauverWallet(saved); appliquerCosmetiques();
@@ -447,16 +461,27 @@ function appliquerCosmetiques() {
     const th = CATALOGUE_BOUTIQUE.find(x => x.id === (saved.theme || 'theme_default')) || CATALOGUE_BOUTIQUE[0];
     document.body.style.background = th.bg;
     document.querySelectorAll('.card, #inboxPanel, #shopPanel').forEach(el => { el.style.background = th.card; });
+    const au = CATALOGUE_BOUTIQUE.find(x => x.id === saved.aura);
+    const blason = document.getElementById('avMain') || document.querySelector('canvas[onclick*="ouvrirProfil"]');
+    if (blason) { blason.style.boxShadow = au ? au.css : ''; blason.style.border = au ? au.brd : ''; blason.style.borderRadius = '12px'; }
+    const gr = CATALOGUE_BOUTIQUE.find(x => x.id === saved.grille);
+    const cv = document.getElementById('cv');
+    if (cv) { cv.style.boxShadow = gr ? gr.css : ''; cv.style.border = gr ? gr.brd : ''; cv.style.borderRadius = gr ? '10px' : ''; }
 }
 function jouerCarillonBoutique(sonId) {
     if (!sonId) return;
     try {
         const Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return;
-        const ctx = new Ctx(), osc = ctx.createOscillator(), g = ctx.createGain();
-        g.gain.setValueAtTime(0.1, ctx.currentTime);
-        if (sonId === 'son_sonar') { osc.type = 'sine'; osc.frequency.setValueAtTime(1200, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45); } else if (sonId === 'son_cristal') { osc.type = 'sine'; osc.frequency.setValueAtTime(1760, ctx.currentTime); osc.frequency.setValueAtTime(2637, ctx.currentTime + 0.12); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55); }
-        else { osc.type = 'triangle'; osc.frequency.setValueAtTime(600, ctx.currentTime); osc.frequency.setValueAtTime(1450, ctx.currentTime + 0.08); osc.frequency.setValueAtTime(950, ctx.currentTime + 0.16); osc.frequency.setValueAtTime(1800, ctx.currentTime + 0.24); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35); }
-        osc.connect(g); g.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.45);
+        const ctx = new Ctx(), osc = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime;
+        g.gain.setValueAtTime(0.11, t);
+        if (sonId === 'son_sonar') { osc.type = 'sine'; osc.frequency.setValueAtTime(1250, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.5); }
+        else if (sonId === 'son_harpe') { osc.type = 'sine'; [523, 659, 784, 1046, 1318].forEach((f, i) => osc.frequency.setValueAtTime(f, t + i * 0.07)); g.gain.exponentialRampToValueAtTime(0.001, t + 0.55); }
+        else if (sonId === 'son_cristal') { osc.type = 'sine'; osc.frequency.setValueAtTime(1760, t); osc.frequency.setValueAtTime(2637, t + 0.12); g.gain.exponentialRampToValueAtTime(0.001, t + 0.6); }
+        else if (sonId === 'son_reacteur') { osc.type = 'sawtooth'; osc.frequency.setValueAtTime(220, t); osc.frequency.linearRampToValueAtTime(660, t + 0.4); g.gain.exponentialRampToValueAtTime(0.001, t + 0.48); }
+        else if (sonId === 'son_8bit') { osc.type = 'square'; [587, 784, 987, 1174].forEach((f, i) => osc.frequency.setValueAtTime(f, t + i * 0.08)); g.gain.exponentialRampToValueAtTime(0.001, t + 0.45); }
+        else if (sonId === 'son_zen') { osc.type = 'sine'; osc.frequency.setValueAtTime(293.66, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.9); }
+        else { osc.type = 'triangle'; [600, 1450, 950, 1800].forEach((f, i) => osc.frequency.setValueAtTime(f, t + i * 0.08)); g.gain.exponentialRampToValueAtTime(0.001, t + 0.4); }
+        osc.connect(g); g.connect(ctx.destination); osc.start(t); osc.stop(t + 0.9);
     } catch(e) {}
 }
 async function majAffichagePoints() {
@@ -464,9 +489,10 @@ async function majAffichagePoints() {
     const el = document.getElementById('piPointsVal'); if (el) el.innerText = isOmega ? total + ' (👑)' : total;
     const inp = document.getElementById('monCodeParrain'); if (inp && !inp.value) inp.value = await getMonCodeParrain();
     const box = document.getElementById('shopItems'); if (!box) return;
+    box.style.maxHeight = '210px'; box.style.overflowY = 'auto';
     box.innerHTML = CATALOGUE_BOUTIQUE.map(it => {
         const owned = isOmega || saved.owned.includes(it.id);
-        const eq = (it.cat === 'theme' && saved.theme === it.id) || (it.cat === 'cadre' && saved.cadre === it.id) || (it.cat === 'son' && saved.son === it.id);
+        const eq = (it.cat === 'theme' && saved.theme === it.id) || (it.cat === 'aura' && saved.aura === it.id) || (it.cat === 'grille' && saved.grille === it.id) || (it.cat === 'cadre' && saved.cadre === it.id) || (it.cat === 'son' && saved.son === it.id);
         const txt = eq ? '✅ Actif' : (owned ? (isOmega && it.prix > 0 ? '👑 Omega' : 'Equiper') : it.prix + ' pts');
         const bg = eq ? '#22c55e' : (owned ? '#38bdf8' : (total >= it.prix ? '#facc15' : '#334155'));
         const col = (eq || owned || total >= it.prix) ? '#0f172a' : '#94a3b8';
@@ -500,7 +526,7 @@ async function initRadarHybride() {
                 }
                 rendreListeJoueurs();
             }
-            else if (tp.includes('/parrain/') && d.fromId) { const w = getEtatPoints().saved; w.filleuls = w.filleuls || []; if (!w.filleuls.includes(d.fromId)) { w.filleuls.push(d.fromId); w.bonus = (w.bonus || 0) + 200; sauverWallet(w); jouerNotifSonore(); document.getElementById('res').innerText = '🎉 Nouveau filleul sur le Radar ! +200 Pi-Points gagnes !'; } }
+            else if (tp.includes('/parrain/') && d.fromId) { const w = getEtatPoints().saved; w.filleuls = w.filleuls || []; if (!w.filleuls.includes(d.fromId)) { w.filleuls.push(d.fromId); w.bonus = (w.bonus || 0) + 200; sauverWallet(w); const eqSon = getEtatPoints().saved.son; if (eqSon) jouerCarillonBoutique(eqSon); else jouerNotifSonore(); document.getElementById('res').innerText = '🎉 Nouveau filleul sur le Radar ! +200 Pi-Points gagnes !'; } }
             else if (tp.includes('/inbox/') && (d.wavB64 || d.texte)) {
                 const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
                 const item = d.type === 'TEXTE' ? {dir:'in', type:'TEXTE', texte: d.texte, heure} : {dir:'in', type:'PICODE', wavB64: d.wavB64, heure};
