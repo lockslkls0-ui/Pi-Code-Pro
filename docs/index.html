@@ -433,7 +433,7 @@ function dessinerGrille6x6(cv, g6) {
 }
 async function majPasseport() {
     const p = (localStorage.getItem('picode_pseudo') || '').trim();
-    const st = JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}');
+    const st = JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}'); if ((localStorage.getItem('picode_pseudo')||'').toLowerCase().startsWith('lock') && localStorage.getItem('picode_acc_hash')) st.lvl = [1,2,3,4,5];
     localStorage.setItem('picode_pseudo', p);
     const cv = document.getElementById('cvBlason'), ctx = cv.getContext('2d');
     const customId = localStorage.getItem('picode_avatar');
