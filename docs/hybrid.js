@@ -127,7 +127,7 @@ function rendreListeJoueurs() {
         if (isAnon) {
             return '<div onclick="selectionnerCible(\'' + u.pubId + '\',\'Anonyme\')" style="background:#1e293b;border:1px solid #334155;border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span>' + dt + ' <b>Anonyme</b> <small style="color:#64748b">(Furtif)</small></span><span style="background:#0f172a;color:#94a3b8;padding:2px 6px;border-radius:6px;font-size:10px">Furtif 🎯</span></div>';
         }
-        const vip = u.cadre === 'cadre_royal' ? '👑 ' : (u.cadre === 'cadre_emeraude' ? '💠 ' : ''); const bg = vip + (u.omega ? '🏆 OMEGA' : 'Defis ' + (u.lvl||0) + '/5');
+        const vipMap = { cadre_royal: '👑 ', cadre_emeraude: '💠 ', cadre_plasma: '⚡ ', cadre_omega: '🔱 ' }; const vip = vipMap[u.cadre] || ''; const bg = vip + (u.omega ? '🏆 OMEGA' : 'Defis ' + (u.lvl||0) + '/5');
         const etatTxt = u.online ? '' : ' <small style="color:#64748b">(hors-ligne)</small>';
         return '<div onclick="selectionnerCible(\'' + u.pubId + '\',\'' + su + '\')" style="opacity:' + op + ';background:#1e293b;border:1px solid ' + (u.omega?'#facc15':'#334155') + ';border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span>' + dt + ' <b>' + su + '</b> <small style="color:#94a3b8">#' + u.pubId.slice(0,6) + '</small>' + etatTxt + '</span><span style="background:#0f172a;color:#38bdf8;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:bold">' + bg + ' 🎯</span></div>';
     }).join('');
@@ -373,22 +373,29 @@ function rendreInboxLive() {
 
 // === ETAPE 2 : MOTEUR PI-POINTS & PARRAINAGE ===
 const CATALOGUE_BOUTIQUE = [
-    { id: 'theme_default', cat: 'theme', nom: '🎨 Theme Cyber-Nuit (Defaut)', prix: 0, bg: '#020617', card: '#0f172a' },
-    { id: 'theme_matrix',  cat: 'theme', nom: '🟩 Theme Hacker Matrix', prix: 150, bg: '#021205', card: '#052e16' },
-    { id: 'theme_amber',   cat: 'theme', nom: '🟧 Theme Survie Tactique Ambre', prix: 250, bg: '#170d02', card: '#291504' },
-    { id: 'theme_neon',    cat: 'theme', nom: '🟪 Theme Neon Synthwave', prix: 400, bg: '#120422', card: '#22073d' },
-    { id: 'cadre_emeraude',cat: 'cadre', nom: '💠 Cadre Radar Emeraude', prix: 300 },
-    { id: 'cadre_royal',   cat: 'cadre', nom: '👑 Couronne Royale Radar', prix: 600 },
-    { id: 'son_sonar',     cat: 'son',   nom: '📡 Carillon Sonar Sous-Marin', prix: 200 },
-    { id: 'son_droid',     cat: 'son',   nom: '🤖 Carillon Droide Spatial', prix: 350 }
+    { id: 'theme_default',  cat: 'theme', nom: '🎨 Theme Cyber-Nuit (Defaut)', prix: 0, bg: '#020617', card: '#0f172a' },
+    { id: 'theme_lagon',    cat: 'theme', nom: '🌊 Theme Lagon Pacifique', prix: 1500, bg: '#021b24', card: '#063342' },
+    { id: 'theme_matrix',   cat: 'theme', nom: '🟩 Theme Hacker Matrix', prix: 2500, bg: '#021205', card: '#052e16' },
+    { id: 'theme_amber',    cat: 'theme', nom: '🟧 Theme Survie Tactique Ambre', prix: 3500, bg: '#170d02', card: '#291504' },
+    { id: 'theme_abyss',    cat: 'theme', nom: '🌌 Theme Abysses Profondes', prix: 5000, bg: '#07031a', card: '#110838' },
+    { id: 'theme_neon',     cat: 'theme', nom: '🟪 Theme Neon Synthwave', prix: 6500, bg: '#120422', card: '#22073d' },
+    { id: 'theme_gold',     cat: 'theme', nom: '✨ Theme Obsidienne & Or Pur', prix: 10000, bg: '#0d0a04', card: '#1f1708' },
+    { id: 'cadre_emeraude', cat: 'cadre', nom: '💠 Cadre Radar Emeraude', prix: 2000 },
+    { id: 'cadre_plasma',   cat: 'cadre', nom: '⚡ Aura Plasma Radar', prix: 4500 },
+    { id: 'cadre_royal',    cat: 'cadre', nom: '👑 Couronne Royale Radar', prix: 7500 },
+    { id: 'cadre_omega',    cat: 'cadre', nom: '🔱 Sceau Absolu Radar', prix: 10000 },
+    { id: 'son_sonar',      cat: 'son',   nom: '📡 Carillon Sonar Sous-Marin', prix: 1800 },
+    { id: 'son_cristal',    cat: 'son',   nom: '🔮 Cloche de Cristal', prix: 3200 },
+    { id: 'son_droid',      cat: 'son',   nom: '🤖 Carillon Droide Spatial', prix: 5000 }
 ];
 function getEtatPoints() {
     const st = JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}');
     const isCreator = (localStorage.getItem('picode_pseudo') || '').toLowerCase().startsWith('lock') && Boolean(localStorage.getItem('picode_acc_hash'));
+    const isOmega = isCreator || (Array.isArray(st.lvl) && st.lvl.includes(5));
     const basePts = (st.gen || 0) * 10 + (st.lvl ? st.lvl.length : 0) * 100 + (isCreator ? 1000 : 0);
     const saved = JSON.parse(localStorage.getItem('picode_wallet_v1') || '{"bonus":0,"spent":0,"owned":["theme_default"],"theme":"theme_default","cadre":"","son":""}');
     if (!saved.owned) saved.owned = ['theme_default'];
-    return { total: Math.max(0, basePts + (saved.bonus || 0) - (saved.spent || 0)), saved };
+    return { total: Math.max(0, basePts + (saved.bonus || 0) - (saved.spent || 0)), saved, isOmega };
 }
 function sauverWallet(w) { localStorage.setItem('picode_wallet_v1', JSON.stringify(w)); if (typeof majAffichagePoints === 'function') majAffichagePoints(); }
 async function getMonCodeParrain() {
@@ -424,8 +431,8 @@ function basculerShop() {
 }
 function acheterOuEquiper(itemId) {
     const it = CATALOGUE_BOUTIQUE.find(x => x.id === itemId); if (!it) return;
-    const { total, saved } = getEtatPoints();
-    if (!saved.owned.includes(itemId)) {
+    const { total, saved, isOmega } = getEtatPoints();
+    if (!saved.owned.includes(itemId) && !isOmega) {
         if (total < it.prix) { document.getElementById('res').innerText = '⚠️ Pas assez de Pi-Points (' + it.prix + ' pts)'; return; }
         saved.spent = (saved.spent || 0) + it.prix; saved.owned.push(itemId);
     }
@@ -447,20 +454,20 @@ function jouerCarillonBoutique(sonId) {
         const Ctx = window.AudioContext || window.webkitAudioContext; if (!Ctx) return;
         const ctx = new Ctx(), osc = ctx.createOscillator(), g = ctx.createGain();
         g.gain.setValueAtTime(0.1, ctx.currentTime);
-        if (sonId === 'son_sonar') { osc.type = 'sine'; osc.frequency.setValueAtTime(1200, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45); }
+        if (sonId === 'son_sonar') { osc.type = 'sine'; osc.frequency.setValueAtTime(1200, ctx.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.45); } else if (sonId === 'son_cristal') { osc.type = 'sine'; osc.frequency.setValueAtTime(1760, ctx.currentTime); osc.frequency.setValueAtTime(2637, ctx.currentTime + 0.12); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.55); }
         else { osc.type = 'triangle'; osc.frequency.setValueAtTime(600, ctx.currentTime); osc.frequency.setValueAtTime(1450, ctx.currentTime + 0.08); osc.frequency.setValueAtTime(950, ctx.currentTime + 0.16); osc.frequency.setValueAtTime(1800, ctx.currentTime + 0.24); g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35); }
         osc.connect(g); g.connect(ctx.destination); osc.start(); osc.stop(ctx.currentTime + 0.45);
     } catch(e) {}
 }
 async function majAffichagePoints() {
-    const { total, saved } = getEtatPoints();
-    const el = document.getElementById('piPointsVal'); if (el) el.innerText = total;
+    const { total, saved, isOmega } = getEtatPoints();
+    const el = document.getElementById('piPointsVal'); if (el) el.innerText = isOmega ? total + ' (👑)' : total;
     const inp = document.getElementById('monCodeParrain'); if (inp && !inp.value) inp.value = await getMonCodeParrain();
     const box = document.getElementById('shopItems'); if (!box) return;
     box.innerHTML = CATALOGUE_BOUTIQUE.map(it => {
-        const owned = saved.owned.includes(it.id);
+        const owned = isOmega || saved.owned.includes(it.id);
         const eq = (it.cat === 'theme' && saved.theme === it.id) || (it.cat === 'cadre' && saved.cadre === it.id) || (it.cat === 'son' && saved.son === it.id);
-        const txt = eq ? '✅ Actif' : (owned ? 'Equiper' : it.prix + ' pts');
+        const txt = eq ? '✅ Actif' : (owned ? (isOmega && it.prix > 0 ? '👑 Omega' : 'Equiper') : it.prix + ' pts');
         const bg = eq ? '#22c55e' : (owned ? '#38bdf8' : (total >= it.prix ? '#facc15' : '#334155'));
         const col = (eq || owned || total >= it.prix) ? '#0f172a' : '#94a3b8';
         return '<div style="display:flex;justify-content:space-between;align-items:center;background:#020617;border:1px solid ' + (eq ? '#22c55e' : '#1e293b') + ';padding:6px 8px;border-radius:7px"><span>' + it.nom + '</span><button type="button" onclick="acheterOuEquiper(\'' + it.id + '\')" style="width:auto;margin:0;padding:3px 9px;background:' + bg + ';color:' + col + ';font-weight:bold;font-size:10px;border-radius:6px">' + txt + '</button></div>';
