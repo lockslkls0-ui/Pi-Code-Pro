@@ -224,10 +224,10 @@ function afficherPopupMsg(peerId, peerName, msgObj) {
     pop.innerHTML = '<span>🔔 <b>' + esc(peerName || 'Contact') + '</b> : ' + apercu + '</span>' +
         '<button type="button" onclick="basculerInbox(true);ouvrirConversation(\'' + peerId + '\');document.getElementById(\'picodeToastPopup\').style.display=\'none\'" style="width:auto;margin:0;padding:4px 10px;background:#facc15;color:#0f172a;font-weight:bold;border-radius:8px;font-size:11px">Ouvrir</button>';
     pop.style.display = 'flex';
-    clearTimeout(window._toastTimer);
-    window._toastTimer = setTimeout(() => { if (pop) pop.style.display = 'none'; }, 5500);
+    
 }
 
+function sauverThreads() { try { localStorage.setItem('picode_threads_v1', JSON.stringify(window._threads)); } catch(e) {} }
 function ajouterMsgThread(peerId, peerName, msgObj, isIncoming) {
     if (!peerId) peerId = 'inconnu_' + (peerName || 'user');
     if (!window._threads[peerId]) window._threads[peerId] = { user: peerName || 'Contact', unread: 0, msgs: [] };
