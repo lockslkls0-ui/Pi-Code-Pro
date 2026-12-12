@@ -64,29 +64,47 @@ function importerCarteContact(ev) {
 }
 function selectionnerCible(pubId, user) {
     window._targetPeer = { pubId, user };
-    document.getElementById('cibleBox').style.display = 'flex'; if(document.getElementById('btnSendClair')) document.getElementById('btnSendClair').style.display = 'block';
-    document.getElementById('cibleNom').innerText = '🎯 Cible : ' + user + ' (#' + pubId.slice(0,6) + ')';
+    document.getElementById('cibleBox').style.display = 'flex';
+    if (document.getElementById('btnSendClair')) document.getElementById('btnSendClair').style.display = 'block';
+    window._activeThread = pubId;
+    if (typeof rendreInboxLive === 'function') rendreInboxLive();
+    const isAnon = (user || '').toLowerCase() === 'anonyme';
+    document.getElementById('cibleNom').innerText = isAnon ? '🎯 Cible : Anonyme (Furtif)' : '🎯 Cible : ' + user + ' (#' + pubId.slice(0,6) + ')';
 }
 function effacerCible() {
-    window._targetPeer = null; document.getElementById('cibleBox').style.display = 'none';
-    const b = document.getElementById('btnSendLive'); if (b) b.style.display = 'none'; const bc = document.getElementById('btnSendClair'); if (bc) bc.style.display = 'none';
+    window._targetPeer = null;
+    document.getElementById('cibleBox').style.display = 'none';
+    const b = document.getElementById('btnSendLive'); if (b) b.style.display = 'none';
+    const bc = document.getElementById('btnSendClair'); if (bc) bc.style.display = 'none';
 }
 function rendreListeJoueurs() {
     const box = document.getElementById('listeJoueurs'); if (!box) return;
+    const q = (document.getElementById('searchRadarIn')?.value || '').trim().toLowerCase().replace(/^#/, '');
     const bk = JSON.parse(localStorage.getItem('picode_contacts') || '{}'), now = Date.now(), mg = Object.assign({}, bk);
-    Object.keys(window._livePeers).forEach(k => { if (now - window._livePeers[k].ts < 45000) mg[k] = Object.assign({}, window._livePeers[k], {online:true}); });
-    const ks = Object.keys(mg);
-    if (!ks.length) { box.innerHTML = '<span style="color:#94a3b8">Aucun joueur (importer un contact ou activer Radar Live).</span>'; return; }
-    box.innerHTML = ks.map(k => {
-        const u = mg[k], bg = u.omega ? '🏆 OMEGA' : 'Defis ' + (u.lvl||0) + '/5', dt = u.online ? '🟢' : '⚪';
-        return `<div onclick="selectionnerCible('${u.pubId}','${u.user.replace(/'/g,'')}')" style="background:#1e293b;border:1px solid ${u.omega?'#facc15':'#334155'};border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span>${dt} <b>${u.user}</b> <small style="color:#94a3b8">#${u.pubId.slice(0,6)}</small></span><span style="background:#0f172a;color:#38bdf8;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:bold">${bg} 🎯</span></div>`;
+    Object.keys(window._livePeers || {}).forEach(k => { if (now - window._livePeers[k].ts < 45000) mg[k] = Object.assign({}, window._livePeers[k], {online:true, isContact:Boolean(bk[k])}); });
+    let ks = Object.keys(mg);
+    if (q) {
+        ks = ks.filter(k => {
+            const u = mg[k], isAnon = (u.user || '').toLowerCase() === 'anonyme';
+            return isAnon ? 'anonyme'.includes(q) : ((u.user || '').toLowerCase().includes(q) || (u.pubId || '').toLowerCase().includes(q));
+        });
+    }
+    ks.sort((a, b) => (mg[b].isContact ? 1 : 0) - (mg[a].isContact ? 1 : 0) || (mg[b].online ? 1 : 0) - (mg[a].online ? 1 : 0));
+    if (!ks.length) {
+        box.innerHTML = q ? '<span style="color:#94a3b8">Aucun utilisateur trouve.</span>' : '<span style="color:#94a3b8">Aucun joueur (importer un contact ou activer Radar Live).</span>';
+        return;
+    }
+    const tot = ks.length, sh = ks.slice(0, 25);
+    const inf = tot > 25 ? '<div style="font-size:10px;color:#94a3b8;margin-bottom:4px">25 premiers sur ' + tot + ' (utilise la recherche)</div>' : '';
+    box.innerHTML = inf + sh.map(k => {
+        const u = mg[k], isAnon = (u.user || '').toLowerCase() === 'anonyme', dt = u.online ? '🟢' : '⚪';
+        const su = (u.user || 'Anonyme').replace(/'/g, '');
+        if (isAnon) {
+            return '<div onclick="selectionnerCible(\'' + u.pubId + '\',\'Anonyme\')" style="background:#1e293b;border:1px solid #334155;border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span>' + dt + ' <b>Anonyme</b> <small style="color:#64748b">(Furtif)</small></span><span style="background:#0f172a;color:#94a3b8;padding:2px 6px;border-radius:6px;font-size:10px">Furtif 🎯</span></div>';
+        }
+        const bg = u.omega ? '🏆 OMEGA' : 'Defis ' + (u.lvl||0) + '/5';
+        return '<div onclick="selectionnerCible(\'' + u.pubId + '\',\'' + su + '\')" style="background:#1e293b;border:1px solid ' + (u.omega?'#facc15':'#334155') + ';border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span>' + dt + ' <b>' + su + '</b> <small style="color:#94a3b8">#' + u.pubId.slice(0,6) + '</small></span><span style="background:#0f172a;color:#38bdf8;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:bold">' + bg + ' 🎯</span></div>';
     }).join('');
-}
-window._threads = JSON.parse(localStorage.getItem('picode_threads_v1') || '{}');
-window._activeThread = null;
-
-function sauverThreads() {
-    try { localStorage.setItem('picode_threads_v1', JSON.stringify(window._threads)); } catch(e) {}
 }
 function getCanalRadar() {
     const raw = (document.getElementById('salonPriveIn')?.value || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
@@ -112,8 +130,6 @@ function majStatutReseau() {
         res.innerText = '🔵 En ligne : pret (Radar Live en pause)';
     }
 }
-window.addEventListener('online', () => { majStatutReseau(); initRadarHybride(); });
-window.addEventListener('offline', majStatutReseau);
 function basculerRadar() {
     localStorage.setItem('picode_radar', localStorage.getItem('picode_radar') !== 'off' ? 'off' : 'on');
     initRadarHybride();
@@ -284,7 +300,7 @@ function basculerInbox(forceOpen) {
 }
 function rendreInboxLive() {
     const box = document.getElementById('inboxLive'), cnt = document.getElementById('inboxCount'), nf = document.getElementById('inboxNotif'), btn = document.getElementById('btnToggleInbox');
-    const ids = Object.keys(window._threads);
+    if (!window._threads || typeof window._threads !== 'object') window._threads = {}; const ids = Object.keys(window._threads);
     const totalUnread = ids.reduce((acc, k) => acc + (window._threads[k].unread || 0), 0);
     if (cnt) cnt.innerText = ids.length;
     if (nf) { nf.style.display = totalUnread > 0 ? 'inline' : 'none'; nf.innerText = totalUnread + ' NOUVEAU'; }
