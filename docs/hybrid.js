@@ -121,7 +121,7 @@ function getSocialLists() {
 }
 function sauverSocialLists(s) {
     localStorage.setItem('picode_social_v1', JSON.stringify(s));
-    if (typeof rendreListeJoueurs === 'function') rendreListeJoueurs();
+    if (typeof rendreListeJoueurs === 'function') rendreListeJoueurs(); if (typeof envoyerSyncCompte === 'function') setTimeout(envoyerSyncCompte, 600);
     if (typeof envoyerSyncCompte === 'function') envoyerSyncCompte();
 }
 function basculerAmi(pubId) {
@@ -163,12 +163,13 @@ function supprimerJoueurAnnuaire(pubId) {
         document.getElementById('res').innerText = '🗑️ Utilisateur et historique supprimes.';
     } catch(e) {}
 }
-async function envoyerSyncCompte() {
+async function envoyerSyncCompte(isReply) {
     const isAuth = Boolean(localStorage.getItem('picode_pseudo') && localStorage.getItem('picode_acc_hash'));
     if (!isAuth || !window._mqttClient || !window._mqttClient.connected) return;
     const myPub = await getMonPubId();
     const payload = {
         fromInst: window._instId || (window._instId = Math.random().toString(36).slice(2)),
+        isReply: Boolean(isReply),
         seen: JSON.parse(localStorage.getItem('picode_seen_peers') || '{}'),
         social: getSocialLists(),
         wallet: JSON.parse(localStorage.getItem('picode_wallet_v1') || '{}'),
@@ -216,7 +217,8 @@ function fusionnerSyncCompte(data) {
             sauverThreads();
             if (typeof rendreInboxLive === 'function') rendreInboxLive();
         }
-        if (typeof rendreListeJoueurs === 'function') rendreListeJoueurs();
+        if (typeof rendreListeJoueurs === 'function') rendreListeJoueurs(); if (typeof envoyerSyncCompte === 'function') setTimeout(envoyerSyncCompte, 600);
+        if (!data.isReply) setTimeout(() => envoyerSyncCompte(true), 400);
     } catch(e) {}
 }
 
@@ -813,4 +815,4 @@ async function lireInboxLive(pid, idx) {
 }
 setTimeout(() => { majBtnNotif(); appliquerCosmetiques(); majAffichagePoints(); verifierRefUrl(); initRadarHybride(); }, 600);
 
-setTimeout(() => { if (typeof rendreListeJoueurs === 'function') rendreListeJoueurs(); }, 1000);
+setTimeout(() => { if (typeof rendreListeJoueurs === 'function') rendreListeJoueurs(); if (typeof envoyerSyncCompte === 'function') setTimeout(envoyerSyncCompte, 600); }, 1000);
