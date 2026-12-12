@@ -113,6 +113,113 @@ function htmlBlasonExact(u, sizePx, extraStyle, onClickAttr) {
     }, 0);
     return '<canvas id="' + id + '" width="' + sizePx + '" height="' + sizePx + '" ' + (onClickAttr || '') + ' style="width:' + sizePx + 'px;height:' + sizePx + 'px;image-rendering:pixelated;background:#0f172a;' + extraStyle + '"></canvas>';
 }
+
+// === GESTION AMIS / FAVORIS, BLOCAGE & SYNCHRO MULTI-APPAREILS ===
+window._filterAmisOnly = false;
+function getSocialLists() {
+    return JSON.parse(localStorage.getItem('picode_social_v1') || '{"friends":[],"blocked":[]}');
+}
+function sauverSocialLists(s) {
+    localStorage.setItem('picode_social_v1', JSON.stringify(s));
+    if (typeof rendreListeJoueurs === 'function') rendreListeJoueurs();
+    if (typeof envoyerSyncCompte === 'function') envoyerSyncCompte();
+}
+function basculerAmi(pubId) {
+    const s = getSocialLists();
+    const idx = s.friends.indexOf(pubId);
+    if (idx === -1) s.friends.push(pubId); else s.friends.splice(idx, 1);
+    sauverSocialLists(s);
+}
+function bloquerJoueur(pubId) {
+    const s = getSocialLists();
+    if (!s.blocked.includes(pubId)) s.blocked.push(pubId);
+    s.friends = s.friends.filter(id => id !== pubId);
+    sauverSocialLists(s);
+    const m = document.getElementById('ficheJoueurModal'); if (m) m.style.display = 'none';
+    document.getElementById('res').innerText = '🚫 Utilisateur bloque (messages et presence masques).';
+}
+function debloquerTous() {
+    const s = getSocialLists();
+    if (!s.blocked.length) return;
+    s.blocked = [];
+    sauverSocialLists(s);
+    document.getElementById('res').innerText = '🔓 Liste des utilisateurs bloques reinitialisee.';
+}
+function supprimerJoueurAnnuaire(pubId) {
+    try {
+        const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
+        delete seen[pubId];
+        localStorage.setItem('picode_seen_peers', JSON.stringify(seen));
+        const bk = JSON.parse(localStorage.getItem('picode_contacts') || '{}');
+        delete bk[pubId];
+        localStorage.setItem('picode_contacts', JSON.stringify(bk));
+        if (window._livePeers) delete window._livePeers[pubId];
+        if (window._threads && window._threads[pubId]) { delete window._threads[pubId]; sauverThreads(); }
+        const s = getSocialLists();
+        s.friends = s.friends.filter(id => id !== pubId);
+        sauverSocialLists(s);
+        if (typeof rendreInboxLive === 'function') rendreInboxLive();
+        const m = document.getElementById('ficheJoueurModal'); if (m) m.style.display = 'none';
+        document.getElementById('res').innerText = '🗑️ Utilisateur et historique supprimes.';
+    } catch(e) {}
+}
+async function envoyerSyncCompte() {
+    const isAuth = Boolean(localStorage.getItem('picode_pseudo') && localStorage.getItem('picode_acc_hash'));
+    if (!isAuth || !window._mqttClient || !window._mqttClient.connected) return;
+    const myPub = await getMonPubId();
+    const payload = {
+        fromInst: window._instId || (window._instId = Math.random().toString(36).slice(2)),
+        seen: JSON.parse(localStorage.getItem('picode_seen_peers') || '{}'),
+        social: getSocialLists(),
+        wallet: JSON.parse(localStorage.getItem('picode_wallet_v1') || '{}'),
+        threads: window._threads || {}
+    };
+    window._mqttClient.publish(getCanalRadar() + '/sync/' + myPub, JSON.stringify(payload));
+}
+function fusionnerSyncCompte(data) {
+    if (!data || data.fromInst === window._instId) return;
+    try {
+        if (data.seen) {
+            const curSeen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
+            Object.keys(data.seen).forEach(k => {
+                if (!curSeen[k] || (data.seen[k].lastSeen || 0) > (curSeen[k].lastSeen || 0)) curSeen[k] = data.seen[k];
+            });
+            localStorage.setItem('picode_seen_peers', JSON.stringify(curSeen));
+        }
+        if (data.social) {
+            const curSoc = getSocialLists();
+            (data.social.friends || []).forEach(id => { if (!curSoc.friends.includes(id)) curSoc.friends.push(id); });
+            (data.social.blocked || []).forEach(id => { if (!curSoc.blocked.includes(id)) curSoc.blocked.push(id); });
+            localStorage.setItem('picode_social_v1', JSON.stringify(curSoc));
+        }
+        if (data.wallet) {
+            const curW = getEtatPoints().saved;
+            curW.bonus = Math.max(curW.bonus || 0, data.wallet.bonus || 0);
+            (data.wallet.owned || []).forEach(it => { if (!curW.owned.includes(it)) curW.owned.push(it); });
+            (data.wallet.filleuls || []).forEach(f => { if (!(curW.filleuls || []).includes(f)) { curW.filleuls = curW.filleuls || []; curW.filleuls.push(f); } });
+            localStorage.setItem('picode_wallet_v1', JSON.stringify(curW));
+            if (typeof majAffichagePoints === 'function') majAffichagePoints();
+        }
+        if (data.threads) {
+            window._threads = window._threads || {};
+            Object.keys(data.threads).forEach(pid => {
+                const inc = data.threads[pid];
+                if (!window._threads[pid]) { window._threads[pid] = inc; }
+                else {
+                    const existSigs = new Set(window._threads[pid].msgs.map(m => m.heure + '|' + m.dir + '|' + (m.texte || 'PICODE')));
+                    (inc.msgs || []).forEach(m => {
+                        const sig = m.heure + '|' + m.dir + '|' + (m.texte || 'PICODE');
+                        if (!existSigs.has(sig)) window._threads[pid].msgs.push(m);
+                    });
+                }
+            });
+            sauverThreads();
+            if (typeof rendreInboxLive === 'function') rendreInboxLive();
+        }
+        if (typeof rendreListeJoueurs === 'function') rendreListeJoueurs();
+    } catch(e) {}
+}
+
 function ouvrirFicheJoueur(pubId) {
     const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
     const u = (window._livePeers && window._livePeers[pubId]) || seen[pubId];
@@ -140,7 +247,11 @@ function ouvrirFicheJoueur(pubId) {
         '<div style="background:#1e293b;padding:8px;border-radius:8px;font-size:12px;margin-bottom:12px;color:#facc15;font-weight:bold">' + rang + '</div>' +
         '<div style="display:flex;gap:8px">' +
         '<button type="button" onclick="document.getElementById(\'ficheJoueurModal\').style.display=\'none\';selectionnerCible(\'' + u.pubId + '\',\'' + (u.user||'').replace(/'/g,'') + '\');basculerInbox(true)" style="flex:1;margin:0;padding:8px;background:#38bdf8;color:#0f172a;font-weight:bold;border-radius:8px">💬 Ecrire</button>' +
-        '<button type="button" onclick="document.getElementById(\'ficheJoueurModal\').style.display=\'none\'" style="width:auto;margin:0;padding:8px 12px;background:#334155;color:#fff;border-radius:8px">Fermer</button>' +
+        '<button type="button" onclick="basculerAmi(\'' + u.pubId + '\');ouvrirFicheJoueur(\'' + u.pubId + '\')" style="width:auto;margin:0;padding:8px 10px;background:#facc15;color:#0f172a;font-weight:bold;border-radius:8px">' + (getSocialLists().friends.includes(u.pubId) ? '★ Ami' : '☆ Ami') + '</button>' +
+        '<button type="button" onclick="document.getElementById(\'ficheJoueurModal\').style.display=\'none\'" style="width:auto;margin:0;padding:8px 10px;background:#334155;color:#fff;border-radius:8px">✕</button>' +
+        '</div><div style="display:flex;gap:6px;margin-top:8px">' +
+        '<button type="button" onclick="bloquerJoueur(\'' + u.pubId + '\')" style="flex:1;margin:0;padding:6px;background:#7f1d1d;color:#fecaca;font-size:11px;border-radius:7px">🚫 Bloquer</button>' +
+        '<button type="button" onclick="supprimerJoueurAnnuaire(\'' + u.pubId + '\')" style="flex:1;margin:0;padding:6px;background:#1e293b;border:1px solid #f43f5e;color:#fda4af;font-size:11px;border-radius:7px">🗑️ Supprimer</button>' +
         '</div></div>';
     m.style.display = 'flex';
 }
@@ -162,11 +273,14 @@ function rendreListeJoueurs() {
         }
     });
 
-    const allKeys = Object.keys(mg);
+    const soc = getSocialLists();
+    const allKeys = Object.keys(mg).filter(k => !soc.blocked.includes(k));
+    allKeys.forEach(k => { mg[k].isFriend = soc.friends.includes(k); });
     const onlineCount = allKeys.filter(k => mg[k].online).length;
     const totalCount = allKeys.length;
 
     let ks = allKeys;
+    if (window._filterAmisOnly) { ks = ks.filter(k => mg[k].isFriend); }
     if (q) {
         ks = ks.filter(k => {
             const u = mg[k], isAnon = (u.user || '').toLowerCase() === 'anonyme';
@@ -176,7 +290,7 @@ function rendreListeJoueurs() {
 
     // Deduplique par pseudo (garde l'entree en ligne ou la plus recente pour eviter 2x lockss)
     const seenNames = {};
-    ks.sort((a, b) => (mg[b].online ? 1 : 0) - (mg[a].online ? 1 : 0) || (mg[b].ts || mg[b].lastSeen || 0) - (mg[a].ts || mg[a].lastSeen || 0));
+    ks.sort((a, b) => (mg[b].isFriend ? 1 : 0) - (mg[a].isFriend ? 1 : 0) || (mg[b].online ? 1 : 0) - (mg[a].online ? 1 : 0) || (mg[b].ts || mg[b].lastSeen || 0) - (mg[a].ts || mg[a].lastSeen || 0));
     ks = ks.filter(k => {
         const nm = (mg[k].user || '').trim().toLowerCase();
         if (!nm || nm === 'anonyme') return true;
@@ -187,7 +301,8 @@ function rendreListeJoueurs() {
     // Tri : En ligne d'abord -> Contacts -> Alphabetique
     ks.sort((a, b) => (mg[b].online ? 1 : 0) - (mg[a].online ? 1 : 0) || (mg[b].isContact ? 1 : 0) - (mg[a].isContact ? 1 : 0) || (mg[a].user || '').localeCompare(mg[b].user || ''));
 
-    const counterBar = '<div style="display:flex;justify-content:space-between;align-items:center;background:#020617;border:1px solid #1e293b;border-radius:6px;padding:4px 8px;margin-bottom:5px;font-size:10px;color:#94a3b8"><span>🟢 <b style="color:#22c55e">' + onlineCount + '</b> en ligne</span><span>👥 <b style="color:#38bdf8">' + totalCount + '</b> utilisateur' + (totalCount > 1 ? 's' : '') + '</span></div>';
+    const blkBtn = soc.blocked.length ? '<span onclick="debloquerTous()" style="cursor:pointer;color:#fca5a5;margin-left:6px" title="Debloquer">🔓(' + soc.blocked.length + ')</span>' : '';
+    const counterBar = '<div style="display:flex;justify-content:space-between;align-items:center;background:#020617;border:1px solid #1e293b;border-radius:6px;padding:4px 7px;margin-bottom:5px;font-size:10px;color:#94a3b8"><span>🟢 <b style="color:#22c55e">' + onlineCount + '</b>/' + totalCount + blkBtn + '</span><span><button type="button" onclick="window._filterAmisOnly=false;rendreListeJoueurs()" style="width:auto;display:inline;margin:0 3px 0 0;padding:2px 6px;font-size:10px;border-radius:5px;background:' + (!window._filterAmisOnly?'#38bdf8':'#1e293b') + ';color:' + (!window._filterAmisOnly?'#0f172a':'#94a3b8') + '">Tous</button><button type="button" onclick="window._filterAmisOnly=true;rendreListeJoueurs()" style="width:auto;display:inline;margin:0;padding:2px 6px;font-size:10px;border-radius:5px;background:' + (window._filterAmisOnly?'#facc15':'#1e293b') + ';color:' + (window._filterAmisOnly?'#0f172a':'#facc15') + '">⭐ Amis (' + soc.friends.length + ')</button></span></div>';
 
     if (!ks.length) {
         box.innerHTML = counterBar + (q ? '<span style="color:#94a3b8;font-size:11px">Aucun utilisateur trouve.</span>' : '<span style="color:#94a3b8;font-size:11px">Aucun utilisateur detecte pour le moment.</span>');
@@ -209,7 +324,7 @@ function rendreListeJoueurs() {
         const auObj = CATALOGUE_BOUTIQUE.find(x => x.id === u.aura);
         const auCss = auObj ? 'box-shadow:' + auObj.css + ';border:' + auObj.brd + ';' : 'border:1px solid #475569;';
         const avImg = htmlBlasonExact(u, 28, 'border-radius:6px;vertical-align:middle;margin-right:7px;cursor:zoom-in;flex-shrink:0;' + auCss, 'onclick="event.stopPropagation();ouvrirFicheJoueur(\'' + u.pubId + '\')" title="Voir le profil en taille reelle"');
-        return '<div onclick="selectionnerCible(\'' + u.pubId + '\',\'' + su + '\')" style="opacity:' + op + ';background:#1e293b;border:1px solid ' + (u.omega?'#facc15':'#334155') + ';border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span style="display:flex;align-items:center">' + avImg + '<span>' + dt + ' <b>' + su + '</b> <small style="color:#94a3b8">#' + u.pubId.slice(0,6) + '</small>' + etatTxt + '</span></span><span style="background:#0f172a;color:#38bdf8;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:bold">' + bg + ' 🎯</span></div>';
+        return '<div onclick="selectionnerCible(\'' + u.pubId + '\',\'' + su + '\')" style="opacity:' + op + ';background:#1e293b;border:1px solid ' + (u.omega?'#facc15':'#334155') + ';border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span style="display:flex;align-items:center">' + avImg + '<span>' + dt + ' <b>' + (u.isFriend ? '⭐ ' : '') + su + '</b> <small style="color:#94a3b8">#' + u.pubId.slice(0,6) + '</small>' + etatTxt + '</span></span><span style="background:#0f172a;color:#38bdf8;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:bold">' + bg + ' 🎯</span></div>';
     }).join('');
 }
 function getCanalRadar() {
@@ -643,7 +758,7 @@ async function initRadarHybride() {
     if (window._mqttClient && window._mqttClient.connected) return;
     const myPub = await getMonPubId(), canal = getCanalRadar(), cl = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {clientId:'picode_' + myPub + '_' + Math.floor(Math.random()*999)});
     window._mqttClient = cl;
-    cl.on('connect', () => { cl.subscribe(canal + '/presence/+'); setTimeout(publierPresenceLive, 1200); const wRef = getEtatPoints().saved; if (wRef.parrainUsed && !wRef.parrainNotified) { getMonPubId().then(pid => { cl.publish(canal + '/parrain/' + wRef.parrainUsed, JSON.stringify({ fromId: pid, fromUser: (localStorage.getItem('picode_pseudo') || 'Anonyme').trim(), ts: Date.now() })); wRef.parrainNotified = true; sauverWallet(wRef); }); } cl.subscribe(canal + '/inbox/' + myPub); cl.subscribe(canal + '/parrain/' + myPub.slice(0, 6)); publierPresenceLive(); majStatutReseau(); });
+    cl.on('connect', () => { cl.subscribe(canal + '/presence/+'); setTimeout(publierPresenceLive, 1200); const wRef = getEtatPoints().saved; if (wRef.parrainUsed && !wRef.parrainNotified) { getMonPubId().then(pid => { cl.publish(canal + '/parrain/' + wRef.parrainUsed, JSON.stringify({ fromId: pid, fromUser: (localStorage.getItem('picode_pseudo') || 'Anonyme').trim(), ts: Date.now() })); wRef.parrainNotified = true; sauverWallet(wRef); }); } cl.subscribe(canal + '/inbox/' + myPub); cl.subscribe(canal + '/parrain/' + myPub.slice(0, 6)); cl.subscribe(canal + '/sync/' + myPub); setTimeout(envoyerSyncCompte, 1800); publierPresenceLive(); majStatutReseau(); });
     cl.on('close', majStatutReseau);
     cl.on('offline', majStatutReseau);
     cl.on('message', (tp, mg) => {
@@ -674,10 +789,11 @@ async function initRadarHybride() {
                     document.getElementById('res').innerText = '🎉 Filleul ' + (d.fromUser || '#' + d.fromId.slice(0,6)) + ' parraine ! +200 Pi-Points !';
                 }
             }
-            else if (tp.includes('/inbox/') && (d.wavB64 || d.texte)) {
+            else if (tp.includes('/sync/')) { fusionnerSyncCompte(d); }
+            else if (tp.includes('/inbox/') && (d.wavB64 || d.texte)) { if (getSocialLists().blocked.includes(d.fromId)) return;
                 const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
                 const item = d.type === 'TEXTE' ? {dir:'in', type:'TEXTE', texte: d.texte, heure} : {dir:'in', type:'PICODE', wavB64: d.wavB64, heure};
-                ajouterMsgThread(d.fromId, d.from, item, true);
+                ajouterMsgThread(d.fromId, d.from, item, true); envoyerSyncCompte();
             }
         } catch(e) {}
     });
