@@ -64,12 +64,12 @@ function importerCarteContact(ev) {
 }
 function selectionnerCible(pubId, user) {
     window._targetPeer = { pubId, user };
-    document.getElementById('cibleBox').style.display = 'flex';
+    document.getElementById('cibleBox').style.display = 'flex'; if(document.getElementById('btnSendClair')) document.getElementById('btnSendClair').style.display = 'block';
     document.getElementById('cibleNom').innerText = '🎯 Cible : ' + user + ' (#' + pubId.slice(0,6) + ')';
 }
 function effacerCible() {
     window._targetPeer = null; document.getElementById('cibleBox').style.display = 'none';
-    const b = document.getElementById('btnSendLive'); if (b) b.style.display = 'none';
+    const b = document.getElementById('btnSendLive'); if (b) b.style.display = 'none'; const bc = document.getElementById('btnSendClair'); if (bc) bc.style.display = 'none';
 }
 function rendreListeJoueurs() {
     const box = document.getElementById('listeJoueurs'); if (!box) return;
@@ -82,7 +82,10 @@ function rendreListeJoueurs() {
         return `<div onclick="selectionnerCible('${u.pubId}','${u.user.replace(/'/g,'')}')" style="background:#1e293b;border:1px solid ${u.omega?'#facc15':'#334155'};border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span>${dt} <b>${u.user}</b> <small style="color:#94a3b8">#${u.pubId.slice(0,6)}</small></span><span style="background:#0f172a;color:#38bdf8;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:bold">${bg} 🎯</span></div>`;
     }).join('');
 }
-window._inboxList = [];
+window._inboxList = JSON.parse(localStorage.getItem('picode_inbox_history') || '[]');
+function sauverInboxLocal() {
+    try { localStorage.setItem('picode_inbox_history', JSON.stringify(window._inboxList.slice(0, 25))); } catch(e) {}
+}
 function getCanalRadar() {
     const raw = (document.getElementById('salonPriveIn')?.value || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
     return raw ? 'picode_pro/salon_' + raw : 'picode_pro/world_v1';
@@ -125,24 +128,62 @@ async function envoyerLiveCible() {
     const u8 = new Uint8Array(await window._lastWav.arrayBuffer()), b64 = btoa(String.fromCharCode(...u8));
     const from = (localStorage.getItem('picode_pseudo') || 'Anonyme').trim();
     const fromId = await getMonPubId();
-    window._mqttClient.publish(getCanalRadar() + '/inbox/' + window._targetPeer.pubId, JSON.stringify({from, fromId, wavB64:b64}));
+    window._mqttClient.publish(getCanalRadar() + '/inbox/' + window._targetPeer.pubId, JSON.stringify({type:'PICODE', from, fromId, wavB64:b64}));
     document.getElementById('res').innerText = '⚡ Pi-Code envoye en direct a ' + window._targetPeer.user + ' !';
 }
-function rendreInboxLive() {
-    const box = document.getElementById('inboxLive'); if (!box) return;
-    if (!window._inboxList.length) { box.innerHTML = ''; return; }
-    const header = `<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 4px 0;font-size:11px;color:#fda4af"><span>📩 <b>Boite de reception (${window._inboxList.length})</b></span><button type="button" onclick="viderInboxLive()" style="width:auto;margin:0;padding:2px 6px;background:#334155;color:#cbd5e1;font-size:10px">Tout effacer</button></div>`;
-    const items = window._inboxList.map((m, idx) => {
-        const repBtn = m.fromId ? `<button type="button" onclick="selectionnerCible('${m.fromId}','${m.from.replace(/'/g,'')}')" style="width:auto;display:inline;padding:3px 7px;margin:0 0 0 4px;background:#8b5cf6;color:#fff;font-size:10px">Repondre</button>` : '';
-        return `<div style="background:#31102f;border:1px solid #f43f5e;border-radius:8px;padding:6px;margin-bottom:4px;font-size:11px;color:#fda4af;display:flex;justify-content:space-between;align-items:center"><span><b>${m.from}</b> <small style="color:#cbd5e1">(${m.heure})</small></span><span><button type="button" onclick="lireInboxLive(${idx})" style="width:auto;display:inline;padding:3px 8px;margin:0;background:#facc15;color:#0f172a;font-weight:bold;font-size:10px">Decoder</button>${repBtn}</span></div>`;
-    }).join('');
-    box.innerHTML = header + items;
+async function envoyerClairCible() {
+    const res = document.getElementById('res'), box = document.getElementById('msgIn'), txt = (box?.value || '').trim();
+    if (!window._targetPeer) { res.innerText = '⚠️ Selectionne d abord une cible dans le Radar !'; return; }
+    if (!txt) { res.innerText = '⚠️ Ecris un message d abord !'; return; }
+    if (!window._mqttClient || !window._mqttClient.connected) { res.innerText = '⚠️ Radar Live non connecte'; return; }
+    const from = (localStorage.getItem('picode_pseudo') || 'Anonyme').trim(), fromId = await getMonPubId();
+    window._mqttClient.publish(getCanalRadar() + '/inbox/' + window._targetPeer.pubId, JSON.stringify({type:'TEXTE', from, fromId, texte:txt}));
+    box.value = '';
+    res.innerText = '💬 Message clair envoye a ' + window._targetPeer.user + ' !';
 }
-function viderInboxLive() { window._inboxList = []; rendreInboxLive(); }
+
+function basculerInbox(forceOpen) {
+    const dr = document.getElementById('inboxDrawer'), ar = document.getElementById('inboxArrow'), nf = document.getElementById('inboxNotif'), btn = document.getElementById('btnToggleInbox');
+    if (!dr) return;
+    const show = (typeof forceOpen === 'boolean') ? forceOpen : (dr.style.display === 'none');
+    dr.style.display = show ? 'block' : 'none';
+    if (ar) ar.innerText = show ? '▲' : '▼';
+    if (show && nf) nf.style.display = 'none';
+    if (show && btn) btn.style.border = 'none';
+}
+
+function supprimerMsgInbox(idx) {
+    window._inboxList.splice(idx, 1);
+    sauverInboxLocal();
+    rendreInboxLive();
+}
+function viderInboxLive() {
+    window._inboxList = [];
+    localStorage.removeItem('picode_inbox_history');
+    rendreInboxLive();
+}
+function rendreInboxLive() {
+    const box = document.getElementById('inboxLive'), cnt = document.getElementById('inboxCount');
+    if (cnt) cnt.innerText = window._inboxList.length;
+    if (!box) return;
+    if (!window._inboxList.length) {
+        box.innerHTML = '<span style="color:#64748b;font-size:11px">Aucun message recu pour le moment.</span>';
+        return;
+    }
+    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    box.innerHTML = window._inboxList.map((m, i) => {
+        const rep = m.fromId ? `<button type="button" onclick="selectionnerCible('${m.fromId}','${m.from.replace(/'/g,'')}')" style="width:auto;display:inline;padding:3px 7px;margin:0;background:#8b5cf6;color:#fff;font-size:10px;border-radius:6px">Repondre</button>` : '';
+        const del = `<button type="button" onclick="supprimerMsgInbox(${i})" title="Supprimer ce message" style="width:auto;display:inline;padding:3px 7px;margin:0 0 0 4px;background:#334155;color:#f43f5e;font-weight:bold;font-size:10px;border-radius:6px">✕</button>`;
+        if (m.type === 'TEXTE') {
+            return `<div style="background:#0c2d48;border:1px solid #0ea5e9;border-radius:8px;padding:7px;font-size:11px;color:#e0f2fe"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span>💬 <b>${esc(m.from)}</b> <small style="color:#94a3b8">• ${m.heure}</small></span><span>${rep}${del}</span></div><div style="background:#020617;padding:6px 8px;border-radius:6px;color:#fff;word-break:break-word;line-height:1.4">${esc(m.texte)}</div></div>`;
+        }
+        return `<div style="background:#2a1029;border:1px solid #f43f5e;border-radius:8px;padding:7px;font-size:11px;color:#fda4af"><div style="display:flex;justify-content:space-between;align-items:center"><span>🔐 <b>Pi-Code de ${esc(m.from)}</b> <small style="color:#cbd5e1">• ${m.heure}</small></span><span><button type="button" onclick="lireInboxLive(${i})" style="width:auto;display:inline;padding:3px 9px;margin:0 4px 0 0;background:#facc15;color:#0f172a;font-weight:bold;font-size:10px;border-radius:6px">Decoder</button>${rep}${del}</span></div></div>`;
+    }).join('');
+}
 async function initRadarHybride() {
     const on = localStorage.getItem('picode_radar') !== 'off', btn = document.getElementById('btnRadarToggle');
     if (btn) { btn.innerText = on ? 'Radar : ON' : 'Radar : OFF'; btn.style.background = on ? '#22c55e' : '#64748b'; }
-    rendreListeJoueurs(); majStatutReseau();
+    rendreListeJoueurs(); rendreInboxLive(); majStatutReseau();
     if (!on) { if (window._mqttClient) { try { window._mqttClient.end(); } catch(e){} window._mqttClient = null; } majStatutReseau(); return; }
     if (typeof mqtt === 'undefined') { setTimeout(initRadarHybride, 1500); return; }
     if (window._mqttClient && window._mqttClient.connected) return;
@@ -155,10 +196,12 @@ async function initRadarHybride() {
         try {
             const d = JSON.parse(mg.toString());
             if (tp.includes('/presence/')) { window._livePeers[d.pubId] = Object.assign(d, {ts:Date.now()}); rendreListeJoueurs(); }
-            else if (tp.includes('/inbox/') && d.wavB64) {
+            else if (tp.includes('/inbox/') && (d.wavB64 || d.texte)) {
                 const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
-window._inboxList.unshift({from: d.from || 'Inconnu', fromId: d.fromId || '', wavB64: d.wavB64, heure});
-if (window._inboxList.length > 10) window._inboxList.pop();
+const item = d.type === 'TEXTE' ? {type:'TEXTE', from: d.from || 'Inconnu', fromId: d.fromId || '', texte: d.texte, heure} : {type:'PICODE', from: d.from || 'Inconnu', fromId: d.fromId || '', wavB64: d.wavB64, heure};
+window._inboxList.unshift(item);
+if (window._inboxList.length > 25) window._inboxList.pop();
+sauverInboxLocal();
 rendreInboxLive();
 }
 } catch(e) {}
@@ -166,11 +209,15 @@ rendreInboxLive();
 if (!window._radarTimer) window._radarTimer = setInterval(() => { if (localStorage.getItem('picode_radar') !== 'off') { publierPresenceLive(); rendreListeJoueurs(); majStatutReseau(); } }, 15000);
 }
 async function lireInboxLive(idx = 0) {
-const item = window._inboxList[idx]; if (!item) return;
-document.getElementById('res').innerText = '⏳ Decodage du message de ' + item.from + '...';
+const item = window._inboxList[idx]; if (!item || !item.wavB64) return;
+const res = document.getElementById('res');
+res.innerText = '⏳ Decodage du Pi-Code de ' + item.from + '...';
+res.scrollIntoView({behavior:'smooth', block:'center'});
+try {
 const bin = atob(item.wavB64), u8 = new Uint8Array(bin.length);
 for (let i=0; i<bin.length; i++) u8[i] = bin.charCodeAt(i);
 const buf = await (new (window.AudioContext || window.webkitAudioContext)()).decodeAudioData(u8.buffer);
 await afficherMsg(await decoderWavBuffer(buf));
+} catch(e) { res.innerText = '❌ Erreur lecture audio Pi-Code'; }
 }
 setTimeout(initRadarHybride, 600);
