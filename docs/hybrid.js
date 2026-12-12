@@ -80,30 +80,56 @@ function effacerCible() {
 function rendreListeJoueurs() {
     const box = document.getElementById('listeJoueurs'); if (!box) return;
     const q = (document.getElementById('searchRadarIn')?.value || '').trim().toLowerCase().replace(/^#/, '');
-    const bk = JSON.parse(localStorage.getItem('picode_contacts') || '{}'), now = Date.now(), mg = Object.assign({}, bk);
-    Object.keys(window._livePeers || {}).forEach(k => { if (now - window._livePeers[k].ts < 45000) mg[k] = Object.assign({}, window._livePeers[k], {online:true, isContact:Boolean(bk[k])}); });
-    let ks = Object.keys(mg);
+    const bk = JSON.parse(localStorage.getItem('picode_contacts') || '{}');
+    const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
+    const now = Date.now(), mg = {};
+
+    // Fusionne : contacts importes + utilisateurs deja vus (hors-ligne par defaut)
+    Object.keys(seen).forEach(k => { mg[k] = Object.assign({}, seen[k], {online:false, isContact:Boolean(bk[k])}); });
+    Object.keys(bk).forEach(k => { mg[k] = Object.assign({}, mg[k] || {}, bk[k], {online:false, isContact:true}); });
+
+    // Superpose les utilisateurs actuellement en ligne (< 45s)
+    Object.keys(window._livePeers || {}).forEach(k => {
+        if (now - window._livePeers[k].ts < 45000) {
+            mg[k] = Object.assign({}, mg[k] || {}, window._livePeers[k], {online:true, isContact:Boolean(bk[k])});
+        }
+    });
+
+    const allKeys = Object.keys(mg);
+    const onlineCount = allKeys.filter(k => mg[k].online).length;
+    const totalCount = allKeys.length;
+
+    let ks = allKeys;
     if (q) {
         ks = ks.filter(k => {
             const u = mg[k], isAnon = (u.user || '').toLowerCase() === 'anonyme';
             return isAnon ? 'anonyme'.includes(q) : ((u.user || '').toLowerCase().includes(q) || (u.pubId || '').toLowerCase().includes(q));
         });
     }
-    ks.sort((a, b) => (mg[b].isContact ? 1 : 0) - (mg[a].isContact ? 1 : 0) || (mg[b].online ? 1 : 0) - (mg[a].online ? 1 : 0));
+
+    // Tri : En ligne d'abord -> Contacts -> Alphabetique
+    ks.sort((a, b) => (mg[b].online ? 1 : 0) - (mg[a].online ? 1 : 0) || (mg[b].isContact ? 1 : 0) - (mg[a].isContact ? 1 : 0) || (mg[a].user || '').localeCompare(mg[b].user || ''));
+
+    const counterBar = '<div style="display:flex;justify-content:space-between;align-items:center;background:#020617;border:1px solid #1e293b;border-radius:6px;padding:4px 8px;margin-bottom:5px;font-size:10px;color:#94a3b8"><span>🟢 <b style="color:#22c55e">' + onlineCount + '</b> en ligne</span><span>👥 <b style="color:#38bdf8">' + totalCount + '</b> utilisateur' + (totalCount > 1 ? 's' : '') + '</span></div>';
+
     if (!ks.length) {
-        box.innerHTML = q ? '<span style="color:#94a3b8">Aucun utilisateur trouve.</span>' : '<span style="color:#94a3b8">Aucun joueur (importer un contact ou activer Radar Live).</span>';
+        box.innerHTML = counterBar + (q ? '<span style="color:#94a3b8;font-size:11px">Aucun utilisateur trouve.</span>' : '<span style="color:#94a3b8;font-size:11px">Aucun utilisateur detecte pour le moment.</span>');
         return;
     }
-    const tot = ks.length, sh = ks.slice(0, 25);
-    const inf = tot > 25 ? '<div style="font-size:10px;color:#94a3b8;margin-bottom:4px">25 premiers sur ' + tot + ' (utilise la recherche)</div>' : '';
-    box.innerHTML = inf + sh.map(k => {
+
+    const sh = ks.slice(0, 30);
+    const moreInfo = ks.length > 30 ? '<div style="font-size:10px;color:#94a3b8;margin-bottom:4px">30 premiers sur ' + ks.length + ' (utilise la recherche)</div>' : '';
+
+    box.innerHTML = counterBar + moreInfo + sh.map(k => {
         const u = mg[k], isAnon = (u.user || '').toLowerCase() === 'anonyme', dt = u.online ? '🟢' : '⚪';
         const su = (u.user || 'Anonyme').replace(/'/g, '');
+        const op = u.online ? '1' : '0.72';
         if (isAnon) {
             return '<div onclick="selectionnerCible(\'' + u.pubId + '\',\'Anonyme\')" style="background:#1e293b;border:1px solid #334155;border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span>' + dt + ' <b>Anonyme</b> <small style="color:#64748b">(Furtif)</small></span><span style="background:#0f172a;color:#94a3b8;padding:2px 6px;border-radius:6px;font-size:10px">Furtif 🎯</span></div>';
         }
         const bg = u.omega ? '🏆 OMEGA' : 'Defis ' + (u.lvl||0) + '/5';
-        return '<div onclick="selectionnerCible(\'' + u.pubId + '\',\'' + su + '\')" style="background:#1e293b;border:1px solid ' + (u.omega?'#facc15':'#334155') + ';border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span>' + dt + ' <b>' + su + '</b> <small style="color:#94a3b8">#' + u.pubId.slice(0,6) + '</small></span><span style="background:#0f172a;color:#38bdf8;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:bold">' + bg + ' 🎯</span></div>';
+        const etatTxt = u.online ? '' : ' <small style="color:#64748b">(hors-ligne)</small>';
+        return '<div onclick="selectionnerCible(\'' + u.pubId + '\',\'' + su + '\')" style="opacity:' + op + ';background:#1e293b;border:1px solid ' + (u.omega?'#facc15':'#334155') + ';border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span>' + dt + ' <b>' + su + '</b> <small style="color:#94a3b8">#' + u.pubId.slice(0,6) + '</small>' + etatTxt + '</span><span style="background:#0f172a;color:#38bdf8;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:bold">' + bg + ' 🎯</span></div>';
     }).join('');
 }
 function getCanalRadar() {
@@ -359,7 +385,17 @@ async function initRadarHybride() {
     cl.on('message', (tp, mg) => {
         try {
             const d = JSON.parse(mg.toString());
-            if (tp.includes('/presence/')) { window._livePeers[d.pubId] = Object.assign(d, {ts:Date.now()}); rendreListeJoueurs(); }
+            if (tp.includes('/presence/')) {
+                window._livePeers[d.pubId] = Object.assign(d, {ts:Date.now()});
+                if (d.user && d.user.toLowerCase() !== 'anonyme' && d.pubId) {
+                    try {
+                        const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
+                        seen[d.pubId] = { user: d.user, pubId: d.pubId, lvl: d.lvl || 0, omega: Boolean(d.omega), lastSeen: Date.now() };
+                        localStorage.setItem('picode_seen_peers', JSON.stringify(seen));
+                    } catch(e) {}
+                }
+                rendreListeJoueurs();
+            }
             else if (tp.includes('/inbox/') && (d.wavB64 || d.texte)) {
                 const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
                 const item = d.type === 'TEXTE' ? {dir:'in', type:'TEXTE', texte: d.texte, heure} : {dir:'in', type:'PICODE', wavB64: d.wavB64, heure};
