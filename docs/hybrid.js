@@ -17,7 +17,14 @@ const SCEAUX_CERTIFIES = [
     {id:'ed15', nom:'Edition Limitee #15', type:'limited', img:'sceaux/ed15.png'}
 ];
 async function getMonPubId() {
-    let pid = (window._myPubId || localStorage.getItem('picode_pub_id'));
+    const ps = (localStorage.getItem('picode_pseudo') || '').trim().toLowerCase();
+    const ah = localStorage.getItem('picode_acc_hash') || '';
+    if (ps && ah) {
+        const norm = ps.startsWith('lockslks') ? 'lockss' : ps;
+        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('PICODE_ACC::' + norm + ':' + ah));
+        return (window._myPubId = Array.from(new Uint8Array(buf)).slice(0,8).map(b => b.toString(16).padStart(2,'0')).join('').toUpperCase());
+    }
+    let pid = localStorage.getItem('picode_pub_id');
     if (!pid) { pid = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2,'0')).join('').toUpperCase(); localStorage.setItem('picode_pub_id', pid); }
     return pid;
 }
@@ -167,6 +174,16 @@ function rendreListeJoueurs() {
         });
     }
 
+    // Deduplique par pseudo (garde l'entree en ligne ou la plus recente pour eviter 2x lockss)
+    const seenNames = {};
+    ks.sort((a, b) => (mg[b].online ? 1 : 0) - (mg[a].online ? 1 : 0) || (mg[b].ts || mg[b].lastSeen || 0) - (mg[a].ts || mg[a].lastSeen || 0));
+    ks = ks.filter(k => {
+        const nm = (mg[k].user || '').trim().toLowerCase();
+        if (!nm || nm === 'anonyme') return true;
+        if (seenNames[nm]) return false;
+        seenNames[nm] = true;
+        return true;
+    });
     // Tri : En ligne d'abord -> Contacts -> Alphabetique
     ks.sort((a, b) => (mg[b].online ? 1 : 0) - (mg[a].online ? 1 : 0) || (mg[b].isContact ? 1 : 0) - (mg[a].isContact ? 1 : 0) || (mg[a].user || '').localeCompare(mg[b].user || ''));
 
@@ -628,7 +645,7 @@ async function initRadarHybride() {
                 if (d.user && d.user.toLowerCase() !== 'anonyme' && d.pubId) {
                     try {
                         const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
-                        seen[d.pubId] = { user: d.user, pubId: d.pubId, lvl: d.lvl || 0, omega: Boolean(d.omega), blason: d.blason || (seen[d.pubId]?.blason || null), aura: d.aura || '', cadre: d.cadre || '', lastSeen: Date.now() };
+                        Object.keys(seen).forEach(k => { if (k !== d.pubId && (seen[k]?.user || '').toLowerCase() === (d.user || '').toLowerCase()) delete seen[k]; }); seen[d.pubId] = { user: d.user, pubId: d.pubId, lvl: d.lvl || 0, omega: Boolean(d.omega), blason: d.blason || (seen[d.pubId]?.blason || null), aura: d.aura || '', cadre: d.cadre || '', lastSeen: Date.now() };
                         localStorage.setItem('picode_seen_peers', JSON.stringify(seen));
                     } catch(e) {}
                 }
