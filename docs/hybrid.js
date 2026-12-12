@@ -416,7 +416,7 @@ function rendreListeJoueurs() {
     ks.sort((a, b) => (mg[b].online ? 1 : 0) - (mg[a].online ? 1 : 0) || (mg[b].isContact ? 1 : 0) - (mg[a].isContact ? 1 : 0) || (mg[a].user || '').localeCompare(mg[b].user || ''));
 
     const blkBtn = soc.blocked.length ? '<span onclick="debloquerTous()" style="cursor:pointer;color:#fca5a5;margin-left:6px" title="Debloquer">🔓(' + soc.blocked.length + ')</span>' : '';
-    const counterBar = '<div style="display:flex;justify-content:space-between;align-items:center;background:#020617;border:1px solid #1e293b;border-radius:6px;padding:4px 7px;margin-bottom:5px;font-size:10px;color:#94a3b8"><span>🟢 <b style="color:#22c55e">' + onlineCount + '</b>/' + totalCount + blkBtn + '</span><span><button type="button" onclick="window._filterAmisOnly=false;rendreListeJoueurs()" style="width:auto;display:inline;margin:0 3px 0 0;padding:2px 6px;font-size:10px;border-radius:5px;background:' + (!window._filterAmisOnly?'#38bdf8':'#1e293b') + ';color:' + (!window._filterAmisOnly?'#0f172a':'#94a3b8') + '">Tous</button><button type="button" onclick="window._filterAmisOnly=true;rendreListeJoueurs()" style="width:auto;display:inline;margin:0;padding:2px 6px;font-size:10px;border-radius:5px;background:' + (window._filterAmisOnly?'#facc15':'#1e293b') + ';color:' + (window._filterAmisOnly?'#0f172a':'#facc15') + '">⭐ Amis (' + soc.friends.length + ')</button></span></div>';
+    const counterBar = '<div style="display:flex;justify-content:space-between;align-items:center;background:#020617;border:1px solid #1e293b;border-radius:6px;padding:4px 7px;margin-bottom:5px;font-size:10px;color:#94a3b8"><span>🟢 <b style="color:#22c55e">' + onlineCount + '</b> en ligne • 👥 <b style="color:#38bdf8">' + totalCount + '</b> utilisateur' + (totalCount > 1 ? 's' : '') + blkBtn + '</span><span><button type="button" onclick="window._filterAmisOnly=false;rendreListeJoueurs()" style="width:auto;display:inline;margin:0 3px 0 0;padding:2px 6px;font-size:10px;border-radius:5px;background:' + (!window._filterAmisOnly?'#38bdf8':'#1e293b') + ';color:' + (!window._filterAmisOnly?'#0f172a':'#94a3b8') + '">Tous</button><button type="button" onclick="window._filterAmisOnly=true;rendreListeJoueurs()" style="width:auto;display:inline;margin:0;padding:2px 6px;font-size:10px;border-radius:5px;background:' + (window._filterAmisOnly?'#facc15':'#1e293b') + ';color:' + (window._filterAmisOnly?'#0f172a':'#facc15') + '">⭐ Amis (' + soc.friends.length + ')</button></span></div>';
 
     if (!ks.length) {
         box.innerHTML = counterBar + (q ? '<span style="color:#94a3b8;font-size:11px">Aucun utilisateur trouve.</span>' : '<span style="color:#94a3b8;font-size:11px">Aucun utilisateur detecte pour le moment.</span>');
@@ -958,3 +958,60 @@ setTimeout(() => {
         sel.innerHTML = ow.length ? ow.map(id => { const it = SCEAUX_CERTIFIES.find(x => x.id === id); return '<option value="' + id + '">' + (it ? it.nom : id.toUpperCase()) + '</option>'; }).join('') : '<option value="">Aucun sceau cessible</option>';
     }
 }, 1000);
+
+// === PHASE 3 : GALERIE DES 20 EDITIONS LIMITEES & DEFI OMEGA ===
+function equiperEditionLimitee(edId) {
+    localStorage.setItem('picode_avatar', edId);
+    if (typeof majPasseport === 'function') majPasseport();
+    if (typeof ouvrirProfil === 'function') ouvrirProfil();
+    rendreGalerieEditionsLimitees();
+}
+async function commanderEditionLimitee(edId, edNom) {
+    const myId = (await getMonPubId()).slice(0, 6);
+    const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
+    const lockId = Object.keys(seen).find(k => (seen[k]?.user || '').toLowerCase().startsWith('lock'));
+    const msgTxt = '💎 Demande Edition Limitee : ' + edNom + ' (' + edId.toUpperCase() + ') pour mon ID #' + myId;
+    const modal = document.getElementById('modalProfil'); if (modal) modal.style.display = 'none';
+    const boxMsg = document.getElementById('msgIn'); if (boxMsg) boxMsg.value = msgTxt;
+    if (lockId) {
+        selectionnerCible(lockId, 'lockss');
+        basculerInbox(true);
+        document.getElementById('res').innerText = '💎 Demande preparee pour LOCKSS ! Clique sur Envoyer Message Clair.';
+    } else {
+        try { await navigator.clipboard.writeText(msgTxt); } catch(e) {}
+        document.getElementById('res').innerText = '📋 Demande copiee (' + msgTxt + ') ! Active Radar Live pour l envoyer a LOCKSS.';
+    }
+}
+async function partagerDefiOmega() {
+    const code = await getMonCodeParrain();
+    const remote = 'https://github.io' + code;
+    const url = window.location.origin.startsWith('http') ? (window.location.origin + window.location.pathname + '?ref=' + code) : remote;
+    const txt = '🔐 Defi Cryptographique OMEGA SEAL (5 niveaux : Matrice 4 couleurs + Audio 600-1800 Hz + BBP Pi). Qui arrivera a debloquer le Sceau Omega ? 👉 ' + url;
+    if (navigator.share) { try { await navigator.share({ title: 'Pi-Code Pro - Omega Seal', text: txt, url }); return; } catch(e) {} }
+    try { await navigator.clipboard.writeText(txt); } catch(e) {}
+    document.getElementById('res').innerText = '🏆 Invitation Defi Omega Seal copiee ! Colle-la sur tes reseaux.';
+}
+function rendreGalerieEditionsLimitees() {
+    const wrap = document.getElementById('galerieEditionsBox');
+    if (!wrap) return;
+    const ow = JSON.parse(localStorage.getItem('picode_editions') || '[]');
+    const limited = SCEAUX_CERTIFIES.filter(x => x.type === 'limited');
+    wrap.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><span style="font-weight:bold;color:#facc15;font-size:12px">🎨 Catalogue Editions Limitees (' + ow.length + '/' + limited.length + ')</span><button type="button" onclick="partagerDefiOmega()" style="width:auto;margin:0;padding:3px 7px;background:#8b5cf6;color:#fff;font-size:10px;font-weight:bold;border-radius:6px">🏆 Defi Omega</button></div>' +
+        '<div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;max-height:165px;overflow-y:auto;padding-right:2px">' +
+        limited.map(it => {
+            const has = ow.includes(it.id);
+            const action = has ? 'equiperEditionLimitee(\'' + it.id + '\')' : 'commanderEditionLimitee(\'' + it.id + '\',\'' + it.nom.replace(/'/g, '') + '\')';
+            const badge = has ? '<span style="color:#22c55e;font-weight:bold">✅ Equiper</span>' : '<span style="color:#38bdf8">📩 Acquerir</span>';
+            return '<div onclick="' + action + '" style="background:#020617;border:1px solid ' + (has ? '#22c55e' : '#334155') + ';border-radius:7px;padding:4px;text-align:center;cursor:pointer"><img src="' + it.img + '" style="width:40px;height:40px;image-rendering:pixelated;border-radius:4px;display:block;margin:0 auto 2px auto"><div style="font-size:8px;color:#e2e8f0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + it.id.toUpperCase() + '</div><div style="font-size:8px;margin-top:1px">' + badge + '</div></div>';
+        }).join('') + '</div>';
+}
+setTimeout(() => {
+    const pBox = document.getElementById('boxCessionP2P') || document.getElementById('galeriePicones');
+    if (pBox && !document.getElementById('galerieEditionsBox')) {
+        const div = document.createElement('div');
+        div.id = 'galerieEditionsBox';
+        div.style.cssText = 'background:#0f172a;border:1px solid #facc15;border-radius:8px;padding:7px;margin:6px auto;width:95%;text-align:left';
+        pBox.insertAdjacentElement('afterend', div);
+    }
+    rendreGalerieEditionsLimitees();
+}, 1100);
