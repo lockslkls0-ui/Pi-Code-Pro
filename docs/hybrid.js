@@ -416,6 +416,41 @@ async function getMonCodeParrain() {
     const sig = Array.from(new Uint8Array(buf)).slice(0, 2).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
     return 'PI-' + pid.slice(0, 6) + '-' + sig;
 }
+async function basculerQrPartage() {
+    const box = document.getElementById('qrPartageBox'); if (!box) return;
+    const show = box.style.display === 'none';
+    box.style.display = show ? 'block' : 'none';
+    if (!show) return;
+    const code = await getMonCodeParrain();
+    const baseUrl = window.location.origin + window.location.pathname;
+    const refUrl = baseUrl.startsWith('http') ? (baseUrl + '?ref=' + code) : ('https://lockslkls0-ui.github.io/Pi-Code-Pro/?ref=' + code);
+    let holder = document.getElementById('qrCanvasHolder');
+    if (!holder) {
+        const oldImg = box.querySelector('img');
+        holder = document.createElement('div');
+        holder.id = 'qrCanvasHolder';
+        holder.style.cssText = 'width:180px;height:180px;margin:0 auto;display:flex;align-items:center;justify-content:center';
+        if (oldImg) oldImg.replaceWith(holder); else box.prepend(holder);
+    }
+    holder.innerHTML = '';
+    if (typeof QRCode !== 'undefined') {
+        new QRCode(holder, { text: refUrl, width: 176, height: 176, colorDark: '#0f172a', colorLight: '#ffffff' });
+    }
+    const txt = document.getElementById('qrCodeParrainTxt');
+    if (txt) txt.innerText = 'Parrainage auto (+150 pts) : ' + code;
+}
+async function verifierRefUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const ref = params.get('ref');
+    if (!ref) return;
+    const w = getEtatPoints().saved;
+    if (!w.parrainUsed) {
+        const inp = document.getElementById('inCodeParrain');
+        if (inp) inp.value = ref;
+        await validerParrain();
+    }
+    window.history.replaceState({}, document.title, window.location.pathname);
+}
 async function copierCodeParrain() {
     const inp = document.getElementById('monCodeParrain'); if (!inp) return;
     inp.select();
@@ -509,7 +544,7 @@ async function initRadarHybride() {
     if (window._mqttClient && window._mqttClient.connected) return;
     const myPub = await getMonPubId(), canal = getCanalRadar(), cl = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {clientId:'picode_' + myPub + '_' + Math.floor(Math.random()*999)});
     window._mqttClient = cl;
-    cl.on('connect', () => { cl.subscribe(canal + '/presence/+'); cl.subscribe(canal + '/inbox/' + myPub); cl.subscribe(canal + '/parrain/' + myPub.slice(0, 6)); publierPresenceLive(); majStatutReseau(); });
+    cl.on('connect', () => { cl.subscribe(canal + '/presence/+'); const wRef = getEtatPoints().saved; if (wRef.parrainUsed && !wRef.parrainNotified) { getMonPubId().then(pid => { cl.publish(canal + '/parrain/' + wRef.parrainUsed, JSON.stringify({ fromId: pid, ts: Date.now() })); wRef.parrainNotified = true; sauverWallet(wRef); }); } cl.subscribe(canal + '/inbox/' + myPub); cl.subscribe(canal + '/parrain/' + myPub.slice(0, 6)); publierPresenceLive(); majStatutReseau(); });
     cl.on('close', majStatutReseau);
     cl.on('offline', majStatutReseau);
     cl.on('message', (tp, mg) => {
@@ -548,4 +583,4 @@ async function lireInboxLive(pid, idx) {
         await afficherMsg(await decoderWavBuffer(buf));
     } catch(e) { res.innerText = '❌ Erreur lecture audio Pi-Code'; }
 }
-setTimeout(() => { majBtnNotif(); appliquerCosmetiques(); majAffichagePoints(); initRadarHybride(); }, 600);
+setTimeout(() => { majBtnNotif(); appliquerCosmetiques(); majAffichagePoints(); verifierRefUrl(); initRadarHybride(); }, 600);
