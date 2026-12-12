@@ -82,6 +82,33 @@ function rendreListeJoueurs() {
         return `<div onclick="selectionnerCible('${u.pubId}','${u.user.replace(/'/g,'')}')" style="background:#1e293b;border:1px solid ${u.omega?'#facc15':'#334155'};border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span>${dt} <b>${u.user}</b> <small style="color:#94a3b8">#${u.pubId.slice(0,6)}</small></span><span style="background:#0f172a;color:#38bdf8;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:bold">${bg} 🎯</span></div>`;
     }).join('');
 }
+window._inboxList = [];
+function getCanalRadar() {
+    const raw = (document.getElementById('salonPriveIn')?.value || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+    return raw ? 'picode_pro/salon_' + raw : 'picode_pro/world_v1';
+}
+function changerSalonPrive() {
+    window._livePeers = {};
+    if (window._mqttClient) { try { window._mqttClient.end(); } catch(e){} window._mqttClient = null; }
+    initRadarHybride();
+}
+function majStatutReseau() {
+    const res = document.getElementById('res');
+    if (!res || res.innerText.startsWith('✅') || res.innerText.startsWith('❌') || res.innerText.startsWith('⏳')) return;
+    const on = localStorage.getItem('picode_radar') !== 'off';
+    if (!navigator.onLine) {
+        res.innerText = '🟠 Hors-ligne : mode survie autonome actif';
+    } else if (on && window._mqttClient && window._mqttClient.connected) {
+        const sal = (document.getElementById('salonPriveIn')?.value || '').trim();
+        res.innerText = sal ? '🟢 En ligne : Salon Prive [' + sal + '] connecte' : '🟢 En ligne : Radar Mondial connecte';
+    } else if (on) {
+        res.innerText = '🟡 Connexion au Radar Live en cours...';
+    } else {
+        res.innerText = '🔵 En ligne : pret (Radar Live en pause)';
+    }
+}
+window.addEventListener('online', () => { majStatutReseau(); initRadarHybride(); });
+window.addEventListener('offline', majStatutReseau);
 function basculerRadar() {
     localStorage.setItem('picode_radar', localStorage.getItem('picode_radar') !== 'off' ? 'off' : 'on');
     initRadarHybride();
@@ -91,39 +118,59 @@ async function publierPresenceLive() {
     const p = (localStorage.getItem('picode_pseudo') || 'Anonyme').trim();
     const st = JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}');
     const pubId = await getMonPubId();
-    window._mqttClient.publish('picode_pro/world_v1/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), ts:Date.now()}));
+    window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), ts:Date.now()}));
 }
 async function envoyerLiveCible() {
     if (!window._targetPeer || !window._mqttClient || !window._mqttClient.connected || !window._lastWav) return;
     const u8 = new Uint8Array(await window._lastWav.arrayBuffer()), b64 = btoa(String.fromCharCode(...u8));
     const from = (localStorage.getItem('picode_pseudo') || 'Anonyme').trim();
-    window._mqttClient.publish('picode_pro/world_v1/inbox/' + window._targetPeer.pubId, JSON.stringify({from, wavB64:b64}));
+    const fromId = await getMonPubId();
+    window._mqttClient.publish(getCanalRadar() + '/inbox/' + window._targetPeer.pubId, JSON.stringify({from, fromId, wavB64:b64}));
     document.getElementById('res').innerText = '⚡ Pi-Code envoye en direct a ' + window._targetPeer.user + ' !';
 }
+function rendreInboxLive() {
+    const box = document.getElementById('inboxLive'); if (!box) return;
+    if (!window._inboxList.length) { box.innerHTML = ''; return; }
+    const header = `<div style="display:flex;justify-content:space-between;align-items:center;margin:6px 0 4px 0;font-size:11px;color:#fda4af"><span>📩 <b>Boite de reception (${window._inboxList.length})</b></span><button type="button" onclick="viderInboxLive()" style="width:auto;margin:0;padding:2px 6px;background:#334155;color:#cbd5e1;font-size:10px">Tout effacer</button></div>`;
+    const items = window._inboxList.map((m, idx) => {
+        const repBtn = m.fromId ? `<button type="button" onclick="selectionnerCible('${m.fromId}','${m.from.replace(/'/g,'')}')" style="width:auto;display:inline;padding:3px 7px;margin:0 0 0 4px;background:#8b5cf6;color:#fff;font-size:10px">Repondre</button>` : '';
+        return `<div style="background:#31102f;border:1px solid #f43f5e;border-radius:8px;padding:6px;margin-bottom:4px;font-size:11px;color:#fda4af;display:flex;justify-content:space-between;align-items:center"><span><b>${m.from}</b> <small style="color:#cbd5e1">(${m.heure})</small></span><span><button type="button" onclick="lireInboxLive(${idx})" style="width:auto;display:inline;padding:3px 8px;margin:0;background:#facc15;color:#0f172a;font-weight:bold;font-size:10px">Decoder</button>${repBtn}</span></div>`;
+    }).join('');
+    box.innerHTML = header + items;
+}
+function viderInboxLive() { window._inboxList = []; rendreInboxLive(); }
 async function initRadarHybride() {
     const on = localStorage.getItem('picode_radar') !== 'off', btn = document.getElementById('btnRadarToggle');
     if (btn) { btn.innerText = on ? 'Radar : ON' : 'Radar : OFF'; btn.style.background = on ? '#22c55e' : '#64748b'; }
-    rendreListeJoueurs();
-    if (!on) { if (window._mqttClient) { try { window._mqttClient.end(); } catch(e){} window._mqttClient = null; } return; }
+    rendreListeJoueurs(); majStatutReseau();
+    if (!on) { if (window._mqttClient) { try { window._mqttClient.end(); } catch(e){} window._mqttClient = null; } majStatutReseau(); return; }
     if (typeof mqtt === 'undefined') { setTimeout(initRadarHybride, 1500); return; }
     if (window._mqttClient && window._mqttClient.connected) return;
-    const myPub = await getMonPubId(), cl = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {clientId:'picode_' + myPub + '_' + Math.floor(Math.random()*999)});
+    const myPub = await getMonPubId(), canal = getCanalRadar(), cl = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {clientId:'picode_' + myPub + '_' + Math.floor(Math.random()*999)});
     window._mqttClient = cl;
-    cl.on('connect', () => { cl.subscribe('picode_pro/world_v1/presence/+'); cl.subscribe('picode_pro/world_v1/inbox/' + myPub); publierPresenceLive(); });
+    cl.on('connect', () => { cl.subscribe(canal + '/presence/+'); cl.subscribe(canal + '/inbox/' + myPub); publierPresenceLive(); majStatutReseau(); });
+    cl.on('close', majStatutReseau);
+    cl.on('offline', majStatutReseau);
     cl.on('message', (tp, mg) => {
         try {
             const d = JSON.parse(mg.toString());
             if (tp.includes('/presence/')) { window._livePeers[d.pubId] = Object.assign(d, {ts:Date.now()}); rendreListeJoueurs(); }
-            else if (tp.includes('/inbox/')) { window._incomingWavB64 = d.wavB64; document.getElementById('inboxLive').innerHTML = `<div style="background:#31102f;border:1px solid #f43f5e;border-radius:8px;padding:6px;font-size:11px;color:#fda4af">📩 Pi-Code recu de <b>${d.from}</b> ! <button type="button" onclick="lireInboxLive()" style="width:auto;display:inline;padding:3px 8px;margin-left:6px;background:#facc15;color:#0f172a;font-weight:bold;font-size:11px">Decoder</button></div>`; }
-        } catch(e) {}
-    });
-    if (!window._radarTimer) window._radarTimer = setInterval(() => { if (localStorage.getItem('picode_radar') !== 'off') { publierPresenceLive(); rendreListeJoueurs(); } }, 15000);
+            else if (tp.includes('/inbox/') && d.wavB64) {
+                const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+window._inboxList.unshift({from: d.from || 'Inconnu', fromId: d.fromId || '', wavB64: d.wavB64, heure});
+if (window._inboxList.length > 10) window._inboxList.pop();
+rendreInboxLive();
 }
-async function lireInboxLive() {
-    if (!window._incomingWavB64) return;
-    const bin = atob(window._incomingWavB64), u8 = new Uint8Array(bin.length);
-    for (let i=0; i<bin.length; i++) u8[i] = bin.charCodeAt(i);
-    const buf = await (new (window.AudioContext || window.webkitAudioContext)()).decodeAudioData(u8.buffer);
-    await afficherMsg(await decoderWavBuffer(buf));
+} catch(e) {}
+});
+if (!window._radarTimer) window._radarTimer = setInterval(() => { if (localStorage.getItem('picode_radar') !== 'off') { publierPresenceLive(); rendreListeJoueurs(); majStatutReseau(); } }, 15000);
+}
+async function lireInboxLive(idx = 0) {
+const item = window._inboxList[idx]; if (!item) return;
+document.getElementById('res').innerText = '⏳ Decodage du message de ' + item.from + '...';
+const bin = atob(item.wavB64), u8 = new Uint8Array(bin.length);
+for (let i=0; i<bin.length; i++) u8[i] = bin.charCodeAt(i);
+const buf = await (new (window.AudioContext || window.webkitAudioContext)()).decodeAudioData(u8.buffer);
+await afficherMsg(await decoderWavBuffer(buf));
 }
 setTimeout(initRadarHybride, 600);
