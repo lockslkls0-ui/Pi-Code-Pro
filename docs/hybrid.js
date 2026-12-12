@@ -15,7 +15,17 @@ const SCEAUX_CERTIFIES = [
     {id:'ed13', nom:'Edition Limitee #13', type:'limited', img:'sceaux/ed13.png'},
     {id:'ed14', nom:'Edition Limitee #14', type:'limited', img:'sceaux/ed14.png'},
     {id:'ed15', nom:'Edition Limitee #15', type:'limited', img:'sceaux/ed15.png'}
-];
+,
+    {id:'lag01', nom:'Lagon Pacifique #01 (Recif)', type:'limited', img:'sceaux/lag01.png'},
+    {id:'lag02', nom:'Lagon Pacifique #02 (Corail)', type:'limited', img:'sceaux/lag02.png'},
+    {id:'lag03', nom:'Lagon Pacifique #03 (Abysse)', type:'limited', img:'sceaux/lag03.png'},
+    {id:'phi01', nom:'Constante Phi #01 (Nombre d Or)', type:'limited', img:'sceaux/phi01.png'},
+    {id:'phi02', nom:'Constante Euler #02 (e)', type:'limited', img:'sceaux/phi02.png'},
+    {id:'phi03', nom:'Algorithme BBP #03 (Pi)', type:'limited', img:'sceaux/phi03.png'},
+    {id:'gen01', nom:'Fondateur Genese #01/04', type:'limited', img:'sceaux/gen01.png'},
+    {id:'gen02', nom:'Fondateur Genese #02/04', type:'limited', img:'sceaux/gen02.png'},
+    {id:'gen03', nom:'Fondateur Genese #03/04', type:'limited', img:'sceaux/gen03.png'},
+    {id:'gen04', nom:'Fondateur Genese #04/04 (Ultime)', type:'limited', img:'sceaux/gen04.png'}];
 async function getMonPubId() {
     const ps = (localStorage.getItem('picode_pseudo') || '').trim().toLowerCase();
     const ah = localStorage.getItem('picode_acc_hash') || '';
@@ -28,27 +38,100 @@ async function getMonPubId() {
     if (!pid) { pid = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2,'0')).join('').toUpperCase(); localStorage.setItem('picode_pub_id', pid); }
     return pid;
 }
-async function calcCertifCode(edId) {
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(LOCKSS_SEAL + '*CERT*' + edId));
-    return 'LOCKSS-' + edId.toUpperCase() + '-' + Array.from(new Uint8Array(buf)).slice(0,4).map(b => b.toString(16).padStart(2,'0')).join('').toUpperCase();
+async function calcCertifCode(edId, ownerPrefix) {
+    const cleanId = (ownerPrefix || '').trim().toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 6);
+    const seed = cleanId ? (LOCKSS_SEAL + '*CERT_NOM*' + edId + '*' + cleanId) : (LOCKSS_SEAL + '*CERT*' + edId);
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(seed));
+    const sig = Array.from(new Uint8Array(buf)).slice(0, 4).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    return cleanId ? ('LOCKSS-' + edId.toUpperCase() + '-' + cleanId + '-' + sig) : ('LOCKSS-' + edId.toUpperCase() + '-' + sig);
 }
 async function genererCodeVente() {
-    const code = await calcCertifCode(document.getElementById('selEdAdmin').value);
-    document.getElementById('outCodeVente').innerText = 'Code certificat : ' + code;
+    const ed = document.getElementById('selEdAdmin').value;
+    const ownerIn = document.getElementById('idAcheteurAdmin')?.value || '';
+    const code = await calcCertifCode(ed, ownerIn);
+    document.getElementById('outCodeVente').innerText = 'Certificat ' + (ownerIn.trim() ? 'nominatif (#' + ownerIn.trim().toUpperCase().slice(0,6) + ')' : 'universel') + ' : ' + code;
 }
+
+async function calcActeCession(edId, fromPrefix, toPrefix) {
+    const f = (fromPrefix || '').trim().toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 6);
+    const t = (toPrefix || '').trim().toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 6);
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('PICODE_CESSION_V1::' + edId + ':' + f + '->' + t));
+    const sig = Array.from(new Uint8Array(buf)).slice(0, 4).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
+    return 'CESSION-' + edId.toUpperCase() + '-' + f + '-' + t + '-' + sig;
+}
+async function genererActeCessionP2P() {
+    const sel = document.getElementById('selCessionSceau');
+    const toIn = document.getElementById('idCessionDest');
+    const out = document.getElementById('outActeCession');
+    if (!sel || !toIn || !out) return;
+    const edId = sel.value;
+    const toId = toIn.value.trim().toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 6);
+    const myId = (await getMonPubId()).slice(0, 6);
+    if (!edId) { out.innerText = '⚠️ Aucun sceau disponible a ceder.'; return; }
+    if (toId.length !== 6 || toId === myId) { out.innerText = '⚠️ Entre un #ID destinataire valide (6 caracteres, different du tien).'; return; }
+    if (!confirm('Confirmer la cession definitive de ' + edId.toUpperCase() + ' au joueur #' + toId + ' ? (Il sera retire de ta collection)')) return;
+    const acte = await calcActeCession(edId, myId, toId);
+    // Retirer le sceau de la collection du cedant
+    let ow = JSON.parse(localStorage.getItem('picode_editions') || '[]');
+    ow = ow.filter(x => x !== edId);
+    localStorage.setItem('picode_editions', JSON.stringify(ow));
+    if (localStorage.getItem('picode_avatar') === edId) localStorage.removeItem('picode_avatar');
+    out.innerHTML = '📜 <b>Acte de Cession genere :</b><br><input type="text" readonly value="' + acte + '" onclick="this.select()" style="width:100%;margin-top:4px;padding:4px;font-size:10px;background:#020617;color:#22c55e;border:1px solid #22c55e;border-radius:5px">';
+    if (typeof majPasseport === 'function') majPasseport();
+    if (typeof publierPresenceLive === 'function') publierPresenceLive();
+}
+
 async function activerCodeCertif() {
     const val = document.getElementById('codeCertifIn').value.trim().toUpperCase();
+    const myPrefix = (await getMonPubId()).slice(0, 6);
     for (const it of SCEAUX_CERTIFIES.filter(x => x.type === 'limited')) {
-        if (val === await calcCertifCode(it.id)) {
+        const expectedNom = await calcCertifCode(it.id, myPrefix);
+        const expectedUniv = await calcCertifCode(it.id, '');
+        if (val === expectedNom || val === expectedUniv) {
             const ow = JSON.parse(localStorage.getItem('picode_editions') || '[]');
             if (!ow.includes(it.id)) ow.push(it.id);
-            localStorage.setItem('picode_editions', JSON.stringify(ow)); localStorage.setItem('picode_avatar', it.id);
-            alert('Sceau Edition Limitee active : ' + it.nom); majPasseport(); ouvrirProfil(); return;
+            localStorage.setItem('picode_editions', JSON.stringify(ow));
+            localStorage.setItem('picode_avatar', it.id);
+            const certs = JSON.parse(localStorage.getItem('picode_cert_tokens') || '{}');
+            certs[it.id] = val;
+            localStorage.setItem('picode_cert_tokens', JSON.stringify(certs));
+            alert('💎 Sceau Authentifie active : ' + it.nom + ' (Proprietaire #' + myPrefix + ')');
+            majPasseport(); ouvrirProfil();
+            if (typeof publierPresenceLive === 'function') publierPresenceLive();
+            return;
+        }
+        if (val.startsWith('LOCKSS-' + it.id.toUpperCase() + '-') && val.split('-').length === 4) {
+            const targetId = val.split('-')[2];
+            if (targetId !== myPrefix) {
+                alert('❌ Certificat nominatif reserve au compte #' + targetId + ' (ton ID est #' + myPrefix + ').');
+                return;
+            }
         }
     }
-    alert('Code certificat invalide.');
+    if (val.startsWith('CESSION-') && val.split('-').length === 5) {
+        const [, rawEd, fromId, toId] = val.split('-');
+        const it = SCEAUX_CERTIFIES.find(x => x.id.toUpperCase() === rawEd && x.type === 'limited');
+        if (it) {
+            if (toId !== myPrefix) { alert('❌ Cet Acte de Cession est adresse au joueur #' + toId + ' (ton ID est #' + myPrefix + ').'); return; }
+            if (val === await calcActeCession(it.id, fromId, toId)) {
+                const ow = JSON.parse(localStorage.getItem('picode_editions') || '[]');
+                if (!ow.includes(it.id)) ow.push(it.id);
+                localStorage.setItem('picode_editions', JSON.stringify(ow));
+                localStorage.setItem('picode_avatar', it.id);
+                const prov = JSON.parse(localStorage.getItem('picode_provenance') || '{}');
+                prov[it.id] = prov[it.id] || [];
+                const dt = new Date().toLocaleDateString([], {day:'2-digit', month:'2-digit'});
+                prov[it.id].push('Cede par #' + fromId + ' le ' + dt);
+                localStorage.setItem('picode_provenance', JSON.stringify(prov));
+                alert('📜 Acte de Cession valide ! Tu es le nouveau proprietaire de : ' + it.nom);
+                majPasseport(); ouvrirProfil();
+                if (typeof publierPresenceLive === 'function') publierPresenceLive();
+                return;
+            }
+        }
+    }
+    alert('❌ Code certificat invalide ou non reconnu.');
 }
-window._livePeers = {}; window._targetPeer = null;
 async function exporterCarteContact() {
     const p = (localStorage.getItem('picode_pseudo') || 'Anonyme').trim();
     const isAuth = Boolean(localStorage.getItem('picode_pseudo') && localStorage.getItem('picode_acc_hash')); const st = isAuth ? JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}') : {gen:0,lvl:[]};
@@ -116,6 +199,19 @@ function htmlBlasonExact(u, sizePx, extraStyle, onClickAttr) {
 
 // === GESTION AMIS / FAVORIS, BLOCAGE & SYNCHRO MULTI-APPAREILS ===
 window._filterAmisOnly = false;
+function getMesSceauxCertifies() {
+    const isAuth = Boolean(localStorage.getItem('picode_pseudo') && localStorage.getItem('picode_acc_hash'));
+    if (!isAuth) return [];
+    const ow = JSON.parse(localStorage.getItem('picode_editions') || '[]');
+    const res = new Set(Array.isArray(ow) ? ow : []);
+    const low = (localStorage.getItem('picode_pseudo') || '').trim().toLowerCase();
+    if (low.startsWith('lock')) res.add('lockss');
+    const st = JSON.parse(localStorage.getItem('picode_stats') || '{"lvl":[]}');
+    if (low.startsWith('lock') || (Array.isArray(st.lvl) && st.lvl.includes(5))) {
+        ['v01','v02','v03','v04','v05'].forEach(v => res.add(v));
+    }
+    return Array.from(res);
+}
 function getSocialLists() {
     return JSON.parse(localStorage.getItem('picode_social_v1') || '{"friends":[],"blocked":[]}');
 }
@@ -172,7 +268,7 @@ async function envoyerSyncCompte(isReply) {
         isReply: Boolean(isReply),
         seen: JSON.parse(localStorage.getItem('picode_seen_peers') || '{}'),
         social: getSocialLists(),
-        wallet: JSON.parse(localStorage.getItem('picode_wallet_v1') || '{}'),
+        wallet: JSON.parse(localStorage.getItem('picode_wallet_v1') || '{}'), editions: JSON.parse(localStorage.getItem('picode_editions') || '[]'),
         threads: window._threads || {}
     };
     window._mqttClient.publish(getCanalRadar() + '/sync/' + myPub, JSON.stringify(payload));
@@ -193,6 +289,7 @@ function fusionnerSyncCompte(data) {
             (data.social.blocked || []).forEach(id => { if (!curSoc.blocked.includes(id)) curSoc.blocked.push(id); });
             localStorage.setItem('picode_social_v1', JSON.stringify(curSoc));
         }
+        if (Array.isArray(data.editions)) { const curEd = JSON.parse(localStorage.getItem('picode_editions') || '[]'); data.editions.forEach(x => { if (!curEd.includes(x)) curEd.push(x); }); localStorage.setItem('picode_editions', JSON.stringify(curEd)); }
         if (data.wallet) {
             const curW = getEtatPoints().saved;
             curW.bonus = Math.max(curW.bonus || 0, data.wallet.bonus || 0);
@@ -246,7 +343,15 @@ function ouvrirFicheJoueur(pubId) {
         bigAvatarHtml +
         '<div style="font-size:16px;font-weight:bold;color:#38bdf8">' + vip + esc(u.user) + '</div>' +
         '<div style="font-size:11px;color:#94a3b8;margin-bottom:8px">ID : #' + u.pubId.slice(0,6) + ' • ' + (online ? '🟢 En ligne' : '⚪ Hors-ligne') + '</div>' +
-        '<div style="background:#1e293b;padding:8px;border-radius:8px;font-size:12px;margin-bottom:12px;color:#facc15;font-weight:bold">' + rang + '</div>' +
+        '<div style="background:#1e293b;padding:8px;border-radius:8px;font-size:12px;margin-bottom:8px;color:#facc15;font-weight:bold">' + rang + '</div>' +
+        (() => {
+            const myPseudo = (localStorage.getItem('picode_pseudo') || '').trim();
+            const isMe = (myPseudo && u.user === myPseudo) || (u.pubId === window._myPubId);
+            const cIds = isMe ? getMesSceauxCertifies() : (u.certifs || []);
+            const items = cIds.map(id => SCEAUX_CERTIFIES.find(x => x.id === id)).filter(Boolean);
+            if (!items.length) return '';
+            return '<div style="background:#020617;border:1px solid #334155;border-radius:8px;padding:6px;margin-bottom:10px;text-align:left"><div style="font-size:10px;color:#38bdf8;font-weight:bold;margin-bottom:5px">💎 Sceaux Certifies (' + items.length + ') • Authentifie LOCKSS</div><div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px">' + items.map(it => '<div style="flex-shrink:0;text-align:center;background:#0f172a;border:1px solid #facc15;border-radius:6px;padding:4px;width:54px"><img src="' + it.img + '" style="width:36px;height:36px;image-rendering:pixelated;border-radius:4px;display:block;margin:0 auto 2px auto"><div style="font-size:8px;color:#facc15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + it.id.toUpperCase() + '</div></div>').join('') + '</div></div>';
+        })() +
         '<div style="display:flex;gap:8px">' +
         '<button type="button" onclick="document.getElementById(\'ficheJoueurModal\').style.display=\'none\';selectionnerCible(\'' + u.pubId + '\',\'' + (u.user||'').replace(/'/g,'') + '\');basculerInbox(true)" style="flex:1;margin:0;padding:8px;background:#38bdf8;color:#0f172a;font-weight:bold;border-radius:8px">💬 Ecrire</button>' +
         '<button type="button" onclick="basculerAmi(\'' + u.pubId + '\');ouvrirFicheJoueur(\'' + u.pubId + '\')" style="width:auto;margin:0;padding:8px 10px;background:#facc15;color:#0f172a;font-weight:bold;border-radius:8px">' + (getSocialLists().friends.includes(u.pubId) ? '★ Ami' : '☆ Ami') + '</button>' +
@@ -274,6 +379,13 @@ function rendreListeJoueurs() {
             mg[k] = Object.assign({}, mg[k] || {}, window._livePeers[k], {online:true, isContact:Boolean(bk[k])});
         }
     });
+    const curPs = (localStorage.getItem('picode_pseudo') || '').trim().toLowerCase();
+    if (window._mqttClient && window._mqttClient.connected) {
+        Object.keys(mg).forEach(k => { if (k === window._myPubId || (curPs && (mg[k].user || '').toLowerCase() === curPs)) mg[k].online = true; });
+    }
+    if (false) {
+        mg[window._myPubId].online = true;
+    }
 
     const soc = getSocialLists();
     const allKeys = Object.keys(mg).filter(k => !soc.blocked.includes(k));
@@ -363,7 +475,7 @@ async function publierPresenceLive() {
     const p = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
     const st = isAuth ? JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}') : {gen:0,lvl:[]};
     const pubId = await getMonPubId(); window._myPubId = pubId;
-    const wPres = getEtatPoints().saved; const cadreVip = isAuth ? (wPres.cadre || '') : ''; const auraVip = isAuth ? (wPres.aura || '') : ''; window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), cadre:cadreVip, aura:auraVip, blason:isAuth ? (window._monBlasonData || null) : null, ts:Date.now()}));
+    const wPres = getEtatPoints().saved; const cadreVip = isAuth ? (wPres.cadre || '') : ''; const auraVip = isAuth ? (wPres.aura || '') : ''; window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), cadre:cadreVip, aura:auraVip, blason:isAuth ? (window._monBlasonData || null) : null, certifs:getMesSceauxCertifies(), ts:Date.now()}));
 }
 function majBtnNotif() {
     const b = document.getElementById('btnNotifPerm');
@@ -760,7 +872,7 @@ async function initRadarHybride() {
     if (window._mqttClient && window._mqttClient.connected) return;
     const myPub = await getMonPubId(), canal = getCanalRadar(), cl = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {clientId:'picode_' + myPub + '_' + Math.floor(Math.random()*999)});
     window._mqttClient = cl;
-    cl.on('connect', () => { cl.subscribe(canal + '/presence/+'); setTimeout(publierPresenceLive, 1200); const wRef = getEtatPoints().saved; if (wRef.parrainUsed && !wRef.parrainNotified) { getMonPubId().then(pid => { cl.publish(canal + '/parrain/' + wRef.parrainUsed, JSON.stringify({ fromId: pid, fromUser: (localStorage.getItem('picode_pseudo') || 'Anonyme').trim(), ts: Date.now() })); wRef.parrainNotified = true; sauverWallet(wRef); }); } cl.subscribe(canal + '/inbox/' + myPub); cl.subscribe(canal + '/parrain/' + myPub.slice(0, 6)); cl.subscribe(canal + '/sync/' + myPub); setTimeout(envoyerSyncCompte, 1800); publierPresenceLive(); majStatutReseau(); });
+    cl.on('connect', () => { cl.subscribe(canal + '/presence/+'); getMonPubId().then(() => { publierPresenceLive(); rendreListeJoueurs(); }); setTimeout(publierPresenceLive, 1200); const wRef = getEtatPoints().saved; if (wRef.parrainUsed && !wRef.parrainNotified) { getMonPubId().then(pid => { cl.publish(canal + '/parrain/' + wRef.parrainUsed, JSON.stringify({ fromId: pid, fromUser: (localStorage.getItem('picode_pseudo') || 'Anonyme').trim(), ts: Date.now() })); wRef.parrainNotified = true; sauverWallet(wRef); }); } cl.subscribe(canal + '/inbox/' + myPub); cl.subscribe(canal + '/parrain/' + myPub.slice(0, 6)); cl.subscribe(canal + '/sync/' + myPub); setTimeout(envoyerSyncCompte, 1800); publierPresenceLive(); majStatutReseau(); });
     cl.on('close', majStatutReseau);
     cl.on('offline', majStatutReseau);
     cl.on('message', (tp, mg) => {
@@ -771,7 +883,7 @@ async function initRadarHybride() {
                 if (d.user && d.user.toLowerCase() !== 'anonyme' && d.pubId) {
                     try {
                         const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
-                        Object.keys(seen).forEach(k => { if (k !== d.pubId && (seen[k]?.user || '').toLowerCase() === (d.user || '').toLowerCase()) delete seen[k]; }); seen[d.pubId] = { user: d.user, pubId: d.pubId, lvl: d.lvl || 0, omega: Boolean(d.omega), blason: d.blason || (seen[d.pubId]?.blason || null), aura: d.aura || '', cadre: d.cadre || '', lastSeen: Date.now() };
+                        Object.keys(seen).forEach(k => { if (k !== d.pubId && (seen[k]?.user || '').toLowerCase() === (d.user || '').toLowerCase()) delete seen[k]; }); seen[d.pubId] = { user: d.user, pubId: d.pubId, lvl: d.lvl || 0, omega: Boolean(d.omega), blason: d.blason || (seen[d.pubId]?.blason || null), certifs: Array.isArray(d.certifs) ? d.certifs : (seen[d.pubId]?.certifs || []), aura: d.aura || '', cadre: d.cadre || '', lastSeen: Date.now() };
                         localStorage.setItem('picode_seen_peers', JSON.stringify(seen));
                     } catch(e) {}
                 }
@@ -816,3 +928,33 @@ async function lireInboxLive(pid, idx) {
 setTimeout(() => { majBtnNotif(); appliquerCosmetiques(); majAffichagePoints(); verifierRefUrl(); initRadarHybride(); }, 600);
 
 setTimeout(() => { if (typeof rendreListeJoueurs === 'function') rendreListeJoueurs(); if (typeof envoyerSyncCompte === 'function') setTimeout(envoyerSyncCompte, 600); }, 1000);
+
+setTimeout(() => {
+    const sel = document.getElementById('selEdAdmin');
+    if (sel && !sel.querySelector('option[value="lag01"]')) {
+        SCEAUX_CERTIFIES.filter(x => x.type === 'limited').forEach(it => {
+            if (!sel.querySelector('option[value="' + it.id + '"]')) {
+                const opt = document.createElement('option');
+                opt.value = it.id;
+                opt.textContent = it.nom;
+                sel.appendChild(opt);
+            }
+        });
+    }
+}, 900);
+
+setTimeout(() => {
+    const inpCert = document.getElementById('codeCertifIn');
+    if (inpCert && !document.getElementById('boxCessionP2P')) {
+        const box = document.createElement('div');
+        box.id = 'boxCessionP2P';
+        box.style.cssText = 'background:#0f172a;border:1px solid #8b5cf6;border-radius:8px;padding:7px;margin:6px auto;width:95%;text-align:left;font-size:11px;color:#e2e8f0';
+        box.innerHTML = '<div style="font-weight:bold;color:#c4b5fd;margin-bottom:4px">🔄 Ceder / Revendre un Sceau Rare (P2P)</div><div style="display:flex;gap:4px;flex-wrap:wrap"><select id="selCessionSceau" style="flex:1;margin:0;padding:5px;font-size:11px;background:#020617;color:#fff;border:1px solid #475569;border-radius:6px"></select><input type="text" id="idCessionDest" maxlength="6" placeholder="#ID acheteur" style="width:95px;margin:0;padding:5px;font-size:11px;background:#020617;color:#facc15;border:1px solid #475569;border-radius:6px;text-transform:uppercase"><button type="button" onclick="genererActeCessionP2P()" style="width:auto;margin:0;padding:5px 8px;background:#8b5cf6;color:#fff;font-weight:bold;font-size:10px;border-radius:6px">Ceder</button></div><div id="outActeCession" style="margin-top:4px;font-size:10px;color:#94a3b8"></div>';
+        inpCert.parentElement.insertAdjacentElement('afterend', box);
+    }
+    const sel = document.getElementById('selCessionSceau');
+    if (sel) {
+        const ow = JSON.parse(localStorage.getItem('picode_editions') || '[]');
+        sel.innerHTML = ow.length ? ow.map(id => { const it = SCEAUX_CERTIFIES.find(x => x.id === id); return '<option value="' + id + '">' + (it ? it.nom : id.toUpperCase()) + '</option>'; }).join('') : '<option value="">Aucun sceau cessible</option>';
+    }
+}, 1000);
