@@ -513,8 +513,17 @@ async function basculerQrPartage() {
         if (oldImg) oldImg.replaceWith(holder); else box.prepend(holder);
     }
     holder.innerHTML = '';
-    if (typeof QRCode !== 'undefined') {
+    const renderQr = () => {
+        holder.innerHTML = '';
         new QRCode(holder, { text: refUrl, width: 176, height: 176, colorDark: '#0f172a', colorLight: '#ffffff' });
+    };
+    if (typeof QRCode !== 'undefined') { renderQr(); }
+    else {
+        holder.innerHTML = '<span style="color:#0f172a;font-size:11px">Generation QR...</span>';
+        const sc = document.createElement('script');
+        sc.src = 'qrcode.min.js';
+        sc.onload = renderQr;
+        document.head.appendChild(sc);
     }
     const txt = document.getElementById('qrCodeParrainTxt');
     if (txt) txt.innerText = 'Parrainage auto (+150 pts) : ' + code;
