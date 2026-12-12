@@ -44,7 +44,7 @@ async function activerCodeCertif() {
 window._livePeers = {}; window._targetPeer = null;
 async function exporterCarteContact() {
     const p = (localStorage.getItem('picode_pseudo') || 'Anonyme').trim();
-    const st = JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}');
+    const isAuth = Boolean(localStorage.getItem('picode_pseudo') && localStorage.getItem('picode_acc_hash')); const st = isAuth ? JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}') : {gen:0,lvl:[]};
     const card = { type:'PICODE_CONTACT', user:p, pubId:await getMonPubId(), lvl:st.lvl.length, omega:st.lvl.includes(5), avatar:localStorage.getItem('picode_avatar')||'' };
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(card)], {type:'application/json'}));
     a.download = 'Contact_' + p + '.picode'; document.body.appendChild(a); a.click(); document.body.removeChild(a);
@@ -82,9 +82,11 @@ function rendreListeJoueurs() {
         return `<div onclick="selectionnerCible('${u.pubId}','${u.user.replace(/'/g,'')}')" style="background:#1e293b;border:1px solid ${u.omega?'#facc15':'#334155'};border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span>${dt} <b>${u.user}</b> <small style="color:#94a3b8">#${u.pubId.slice(0,6)}</small></span><span style="background:#0f172a;color:#38bdf8;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:bold">${bg} 🎯</span></div>`;
     }).join('');
 }
-window._inboxList = JSON.parse(localStorage.getItem('picode_inbox_history') || '[]');
-function sauverInboxLocal() {
-    try { localStorage.setItem('picode_inbox_history', JSON.stringify(window._inboxList.slice(0, 25))); } catch(e) {}
+window._threads = JSON.parse(localStorage.getItem('picode_threads_v1') || '{}');
+window._activeThread = null;
+
+function sauverThreads() {
+    try { localStorage.setItem('picode_threads_v1', JSON.stringify(window._threads)); } catch(e) {}
 }
 function getCanalRadar() {
     const raw = (document.getElementById('salonPriveIn')?.value || '').trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
@@ -118,17 +120,36 @@ function basculerRadar() {
 }
 async function publierPresenceLive() {
     if (!window._mqttClient || !window._mqttClient.connected) return;
-    const p = (localStorage.getItem('picode_pseudo') || 'Anonyme').trim();
-    const st = JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}');
+    const isAuth = Boolean(localStorage.getItem('picode_pseudo') && localStorage.getItem('picode_acc_hash'));
+    const p = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
+    const st = isAuth ? JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}') : {gen:0,lvl:[]};
     const pubId = await getMonPubId();
     window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), ts:Date.now()}));
+}
+function ajouterMsgThread(peerId, peerName, msgObj, isIncoming) {
+    if (!peerId) peerId = 'inconnu_' + (peerName || 'user');
+    if (!window._threads[peerId]) window._threads[peerId] = { user: peerName || 'Contact', unread: 0, msgs: [] };
+    if (peerName && peerName !== 'Inconnu') window._threads[peerId].user = peerName;
+    window._threads[peerId].msgs.push(msgObj);
+    if (window._threads[peerId].msgs.length > 40) window._threads[peerId].msgs.shift();
+    if (isIncoming) {
+        const dr = document.getElementById('inboxDrawer');
+        if (!dr || dr.style.display === 'none' || window._activeThread !== peerId) {
+            window._threads[peerId].unread = (window._threads[peerId].unread || 0) + 1;
+        }
+    }
+    sauverThreads();
+    rendreInboxLive();
 }
 async function envoyerLiveCible() {
     if (!window._targetPeer || !window._mqttClient || !window._mqttClient.connected || !window._lastWav) return;
     const u8 = new Uint8Array(await window._lastWav.arrayBuffer()), b64 = btoa(String.fromCharCode(...u8));
-    const from = (localStorage.getItem('picode_pseudo') || 'Anonyme').trim();
+    const isAuth = Boolean(localStorage.getItem('picode_pseudo') && localStorage.getItem('picode_acc_hash'));
+    const from = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
     const fromId = await getMonPubId();
+    const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
     window._mqttClient.publish(getCanalRadar() + '/inbox/' + window._targetPeer.pubId, JSON.stringify({type:'PICODE', from, fromId, wavB64:b64}));
+    ajouterMsgThread(window._targetPeer.pubId, window._targetPeer.user, {dir:'out', type:'PICODE', wavB64:b64, heure}, false);
     document.getElementById('res').innerText = '⚡ Pi-Code envoye en direct a ' + window._targetPeer.user + ' !';
 }
 async function envoyerClairCible() {
@@ -136,48 +157,111 @@ async function envoyerClairCible() {
     if (!window._targetPeer) { res.innerText = '⚠️ Selectionne d abord une cible dans le Radar !'; return; }
     if (!txt) { res.innerText = '⚠️ Ecris un message d abord !'; return; }
     if (!window._mqttClient || !window._mqttClient.connected) { res.innerText = '⚠️ Radar Live non connecte'; return; }
-    const from = (localStorage.getItem('picode_pseudo') || 'Anonyme').trim(), fromId = await getMonPubId();
+    const isAuth = Boolean(localStorage.getItem('picode_pseudo') && localStorage.getItem('picode_acc_hash'));
+    const from = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
+    const fromId = await getMonPubId();
+    const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
     window._mqttClient.publish(getCanalRadar() + '/inbox/' + window._targetPeer.pubId, JSON.stringify({type:'TEXTE', from, fromId, texte:txt}));
+    ajouterMsgThread(window._targetPeer.pubId, window._targetPeer.user, {dir:'out', type:'TEXTE', texte:txt, heure}, false);
     box.value = '';
-    res.innerText = '💬 Message clair envoye a ' + window._targetPeer.user + ' !';
+    res.innerText = '💬 Message envoye a ' + window._targetPeer.user + ' !';
 }
-
+function ouvrirConversation(peerId) {
+    window._activeThread = peerId;
+    if (window._threads[peerId]) {
+        window._threads[peerId].unread = 0;
+        window._targetPeer = { pubId: peerId, user: window._threads[peerId].user };
+        const cb = document.getElementById('cibleBox'), cn = document.getElementById('cibleNom'), bc = document.getElementById('btnSendClair');
+        if (cb) cb.style.display = 'flex';
+        if (cn) cn.innerText = '🎯 Cible : ' + window._threads[peerId].user + ' (#' + peerId.slice(0,6) + ')';
+        if (bc) bc.style.display = 'block';
+    }
+    sauverThreads();
+    rendreInboxLive();
+}
+function fermerConversation() {
+    window._activeThread = null;
+    rendreInboxLive();
+}
+function supprimerConversation(peerId, ev) {
+    if (ev) ev.stopPropagation();
+    delete window._threads[peerId];
+    if (window._activeThread === peerId) window._activeThread = null;
+    sauverThreads();
+    rendreInboxLive();
+}
+function supprimerMsgThread(peerId, idx) {
+    if (!window._threads[peerId]) return;
+    window._threads[peerId].msgs.splice(idx, 1);
+    if (!window._threads[peerId].msgs.length) {
+        delete window._threads[peerId];
+        window._activeThread = null;
+    }
+    sauverThreads();
+    rendreInboxLive();
+}
+function viderInboxLive() {
+    window._threads = {};
+    window._activeThread = null;
+    localStorage.removeItem('picode_threads_v1');
+    rendreInboxLive();
+}
 function basculerInbox(forceOpen) {
     const dr = document.getElementById('inboxDrawer'), ar = document.getElementById('inboxArrow'), nf = document.getElementById('inboxNotif'), btn = document.getElementById('btnToggleInbox');
     if (!dr) return;
     const show = (typeof forceOpen === 'boolean') ? forceOpen : (dr.style.display === 'none');
     dr.style.display = show ? 'block' : 'none';
     if (ar) ar.innerText = show ? '▲' : '▼';
-    if (show && nf) nf.style.display = 'none';
-    if (show && btn) btn.style.border = 'none';
-}
-
-function supprimerMsgInbox(idx) {
-    window._inboxList.splice(idx, 1);
-    sauverInboxLocal();
-    rendreInboxLive();
-}
-function viderInboxLive() {
-    window._inboxList = [];
-    localStorage.removeItem('picode_inbox_history');
+    if (show && window._activeThread && window._threads[window._activeThread]) {
+        window._threads[window._activeThread].unread = 0;
+        sauverThreads();
+    }
     rendreInboxLive();
 }
 function rendreInboxLive() {
-    const box = document.getElementById('inboxLive'), cnt = document.getElementById('inboxCount');
-    if (cnt) cnt.innerText = window._inboxList.length;
+    const box = document.getElementById('inboxLive'), cnt = document.getElementById('inboxCount'), nf = document.getElementById('inboxNotif'), btn = document.getElementById('btnToggleInbox');
+    const ids = Object.keys(window._threads);
+    const totalUnread = ids.reduce((acc, k) => acc + (window._threads[k].unread || 0), 0);
+    if (cnt) cnt.innerText = ids.length;
+    if (nf) { nf.style.display = totalUnread > 0 ? 'inline' : 'none'; nf.innerText = totalUnread + ' NOUVEAU'; }
+    if (btn) btn.style.border = totalUnread > 0 ? '1px solid #facc15' : 'none';
     if (!box) return;
-    if (!window._inboxList.length) {
-        box.innerHTML = '<span style="color:#64748b;font-size:11px">Aucun message recu pour le moment.</span>';
+
+    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+
+    if (window._activeThread && window._threads[window._activeThread]) {
+        const pid = window._activeThread, th = window._threads[pid];
+        const topBar = '<div style="display:flex;justify-content:space-between;align-items:center;background:#1e293b;padding:6px 8px;border-radius:8px;margin-bottom:6px;border-bottom:1px solid #334155">' +
+            '<button type="button" onclick="fermerConversation()" style="width:auto;margin:0;padding:3px 8px;background:#334155;color:#fff;font-size:11px;border-radius:6px">← Contacts</button>' +
+            '<span style="font-size:12px;font-weight:bold;color:#38bdf8">💬 ' + esc(th.user) + ' <small style="color:#94a3b8">#' + pid.slice(0,6) + '</small></span>' +
+            '<button type="button" onclick="supprimerConversation(\'' + pid + '\',event)" title="Supprimer la discussion" style="width:auto;margin:0;padding:3px 7px;background:#f43f5e;color:#fff;font-size:10px;border-radius:6px">🗑️</button></div>';
+
+        const bubbles = th.msgs.map((m, i) => {
+            const isOut = m.dir === 'out';
+            const align = isOut ? 'align-self:flex-end;background:#1d4ed8;border:1px solid #3b82f6;color:#fff;' : 'align-self:flex-start;background:#1e293b;border:1px solid #475569;color:#f8fafc;';
+            const del = '<span onclick="supprimerMsgThread(\'' + pid + '\',' + i + ')" style="cursor:pointer;color:#fca5a5;margin-left:6px;font-weight:bold" title="Supprimer">✕</span>';
+            if (m.type === 'TEXTE') {
+                return '<div style="max-width:85%;' + align + 'border-radius:10px;padding:6px 9px;font-size:12px;word-break:break-word"><div>' + esc(m.texte) + '</div><div style="font-size:9px;opacity:0.75;text-align:right;margin-top:2px">' + (isOut?'Moi':'Lui') + ' • ' + m.heure + del + '</div></div>';
+            }
+            const piStyle = isOut ? 'align-self:flex-end;background:#4c1d95;border:1px solid #8b5cf6;' : 'align-self:flex-start;background:#31102f;border:1px solid #f43f5e;';
+            return '<div style="max-width:88%;' + piStyle + 'border-radius:10px;padding:6px 9px;font-size:11px;color:#fda4af"><div style="display:flex;align-items:center;gap:6px"><span>🔐 <b>Pi-Code</b></span><button type="button" onclick="lireInboxLive(\'' + pid + '\',' + i + ')" style="width:auto;display:inline;padding:3px 8px;margin:0;background:#facc15;color:#0f172a;font-weight:bold;font-size:10px;border-radius:6px">Decoder</button>' + del + '</div><div style="font-size:9px;opacity:0.75;text-align:right;margin-top:2px">' + (isOut?'Moi':'Lui') + ' • ' + m.heure + '</div></div>';
+        }).join('');
+
+        box.innerHTML = topBar + '<div style="display:flex;flex-direction:column;gap:6px">' + bubbles + '</div>';
+        box.scrollTop = box.scrollHeight;
         return;
     }
-    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    box.innerHTML = window._inboxList.map((m, i) => {
-        const rep = m.fromId ? `<button type="button" onclick="selectionnerCible('${m.fromId}','${m.from.replace(/'/g,'')}')" style="width:auto;display:inline;padding:3px 7px;margin:0;background:#8b5cf6;color:#fff;font-size:10px;border-radius:6px">Repondre</button>` : '';
-        const del = `<button type="button" onclick="supprimerMsgInbox(${i})" title="Supprimer ce message" style="width:auto;display:inline;padding:3px 7px;margin:0 0 0 4px;background:#334155;color:#f43f5e;font-weight:bold;font-size:10px;border-radius:6px">✕</button>`;
-        if (m.type === 'TEXTE') {
-            return `<div style="background:#0c2d48;border:1px solid #0ea5e9;border-radius:8px;padding:7px;font-size:11px;color:#e0f2fe"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><span>💬 <b>${esc(m.from)}</b> <small style="color:#94a3b8">• ${m.heure}</small></span><span>${rep}${del}</span></div><div style="background:#020617;padding:6px 8px;border-radius:6px;color:#fff;word-break:break-word;line-height:1.4">${esc(m.texte)}</div></div>`;
-        }
-        return `<div style="background:#2a1029;border:1px solid #f43f5e;border-radius:8px;padding:7px;font-size:11px;color:#fda4af"><div style="display:flex;justify-content:space-between;align-items:center"><span>🔐 <b>Pi-Code de ${esc(m.from)}</b> <small style="color:#cbd5e1">• ${m.heure}</small></span><span><button type="button" onclick="lireInboxLive(${i})" style="width:auto;display:inline;padding:3px 9px;margin:0 4px 0 0;background:#facc15;color:#0f172a;font-weight:bold;font-size:10px;border-radius:6px">Decoder</button>${rep}${del}</span></div></div>`;
+
+    if (!ids.length) {
+        box.innerHTML = '<span style="color:#64748b;font-size:11px">Aucune conversation. Clique sur un joueur du Radar pour lui ecrire !</span>';
+        return;
+    }
+
+    box.innerHTML = ids.map(pid => {
+        const th = window._threads[pid], last = th.msgs[th.msgs.length - 1];
+        const preview = last ? (last.type === 'TEXTE' ? esc(last.texte).slice(0, 34) + (last.texte.length > 34 ? '...' : '') : '🔐 Pi-Code chiffre') : '';
+        const badge = th.unread > 0 ? '<span style="background:#facc15;color:#0f172a;padding:1px 6px;border-radius:10px;font-size:10px;font-weight:bold;margin-left:4px">' + th.unread + '</span>' : '';
+        return '<div onclick="ouvrirConversation(\'' + pid + '\')" style="background:#1e293b;border:1px solid ' + (th.unread>0?'#facc15':'#334155') + ';border-radius:8px;padding:7px 9px;cursor:pointer;display:flex;justify-content:space-between;align-items:center"><div style="overflow:hidden"><div style="font-size:12px;font-weight:bold;color:#f8fafc">👤 ' + esc(th.user) + ' <small style="color:#94a3b8">#' + pid.slice(0,6) + '</small>' + badge + '</div><div style="font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + preview + '</div></div><div style="display:flex;align-items:center;gap:6px;flex-shrink:0"><span style="font-size:10px;color:#64748b">' + (last?last.heure:'') + '</span><button type="button" onclick="supprimerConversation(\'' + pid + '\',event)" title="Supprimer la conversation" style="width:auto;margin:0;padding:3px 7px;background:#334155;color:#f43f5e;font-weight:bold;font-size:10px;border-radius:6px">✕</button></div></div>';
     }).join('');
 }
 async function initRadarHybride() {
@@ -198,26 +282,23 @@ async function initRadarHybride() {
             if (tp.includes('/presence/')) { window._livePeers[d.pubId] = Object.assign(d, {ts:Date.now()}); rendreListeJoueurs(); }
             else if (tp.includes('/inbox/') && (d.wavB64 || d.texte)) {
                 const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
-const item = d.type === 'TEXTE' ? {type:'TEXTE', from: d.from || 'Inconnu', fromId: d.fromId || '', texte: d.texte, heure} : {type:'PICODE', from: d.from || 'Inconnu', fromId: d.fromId || '', wavB64: d.wavB64, heure};
-window._inboxList.unshift(item);
-if (window._inboxList.length > 25) window._inboxList.pop();
-sauverInboxLocal();
-rendreInboxLive();
+                const item = d.type === 'TEXTE' ? {dir:'in', type:'TEXTE', texte: d.texte, heure} : {dir:'in', type:'PICODE', wavB64: d.wavB64, heure};
+                ajouterMsgThread(d.fromId, d.from, item, true);
+            }
+        } catch(e) {}
+    });
+    if (!window._radarTimer) window._radarTimer = setInterval(() => { if (localStorage.getItem('picode_radar') !== 'off') { publierPresenceLive(); rendreListeJoueurs(); majStatutReseau(); } }, 15000);
 }
-} catch(e) {}
-});
-if (!window._radarTimer) window._radarTimer = setInterval(() => { if (localStorage.getItem('picode_radar') !== 'off') { publierPresenceLive(); rendreListeJoueurs(); majStatutReseau(); } }, 15000);
-}
-async function lireInboxLive(idx = 0) {
-const item = window._inboxList[idx]; if (!item || !item.wavB64) return;
-const res = document.getElementById('res');
-res.innerText = '⏳ Decodage du Pi-Code de ' + item.from + '...';
-res.scrollIntoView({behavior:'smooth', block:'center'});
-try {
-const bin = atob(item.wavB64), u8 = new Uint8Array(bin.length);
-for (let i=0; i<bin.length; i++) u8[i] = bin.charCodeAt(i);
-const buf = await (new (window.AudioContext || window.webkitAudioContext)()).decodeAudioData(u8.buffer);
-await afficherMsg(await decoderWavBuffer(buf));
-} catch(e) { res.innerText = '❌ Erreur lecture audio Pi-Code'; }
+async function lireInboxLive(pid, idx) {
+    const item = window._threads[pid]?.msgs[idx]; if (!item || !item.wavB64) return;
+    const res = document.getElementById('res');
+    res.innerText = '⏳ Decodage du Pi-Code...';
+    res.scrollIntoView({behavior:'smooth', block:'center'});
+    try {
+        const bin = atob(item.wavB64), u8 = new Uint8Array(bin.length);
+        for (let i=0; i<bin.length; i++) u8[i] = bin.charCodeAt(i);
+        const buf = await (new (window.AudioContext || window.webkitAudioContext)()).decodeAudioData(u8.buffer);
+        await afficherMsg(await decoderWavBuffer(buf));
+    } catch(e) { res.innerText = '❌ Erreur lecture audio Pi-Code'; }
 }
 setTimeout(initRadarHybride, 600);
