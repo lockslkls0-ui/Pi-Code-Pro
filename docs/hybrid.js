@@ -17,7 +17,7 @@ const SCEAUX_CERTIFIES = [
     {id:'ed15', nom:'Edition Limitee #15', type:'limited', img:'sceaux/ed15.png'}
 ];
 async function getMonPubId() {
-    let pid = localStorage.getItem('picode_pub_id');
+    let pid = (window._myPubId || localStorage.getItem('picode_pub_id'));
     if (!pid) { pid = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2,'0')).join('').toUpperCase(); localStorage.setItem('picode_pub_id', pid); }
     return pid;
 }
@@ -77,6 +77,66 @@ function effacerCible() {
     const b = document.getElementById('btnSendLive'); if (b) b.style.display = 'none';
     const bc = document.getElementById('btnSendClair'); if (bc) bc.style.display = 'none';
 }
+function getBlasonObj(u) {
+    const myPseudo = (localStorage.getItem('picode_pseudo') || '').trim();
+    const isMe = (myPseudo && u.user === myPseudo) || (u.pubId === window._myPubId);
+    if (isMe && window._monBlasonData) return window._monBlasonData;
+    if (u.blason && u.blason.t && u.blason.v) return u.blason;
+    // Repli deterministe 6x6 si le joueur n'a pas encore envoye son blason
+    let h = 2166136261;
+    const pid = u.pubId || '000000';
+    for (let i = 0; i < pid.length; i++) { h ^= pid.charCodeAt(i); h = Math.imul(h, 16777619); }
+    const g = [];
+    for (let r = 0; r < 6; r++) {
+        const row = [];
+        for (let c = 0; c < 3; c++) { h = (Math.imul(h, 1664525) + 1013904223) >>> 0; row.push(h & 3); }
+        g.push(...row, row[2], row[1], row[0]);
+    }
+    return { t: 'grid', v: g };
+}
+function htmlBlasonExact(u, sizePx, extraStyle, onClickAttr) {
+    const b = getBlasonObj(u);
+    const id = 'avCv_' + Math.random().toString(36).slice(2, 9);
+    if (b.t === 'img') {
+        return '<img src="' + b.v + '" ' + (onClickAttr || '') + ' style="width:' + sizePx + 'px;height:' + sizePx + 'px;object-fit:cover;image-rendering:pixelated;' + extraStyle + '">';
+    }
+    setTimeout(() => {
+        const cv = document.getElementById(id);
+        if (cv && typeof dessinerGrille6x6 === 'function') dessinerGrille6x6(cv, b.v);
+    }, 0);
+    return '<canvas id="' + id + '" width="' + sizePx + '" height="' + sizePx + '" ' + (onClickAttr || '') + ' style="width:' + sizePx + 'px;height:' + sizePx + 'px;image-rendering:pixelated;background:#0f172a;' + extraStyle + '"></canvas>';
+}
+function ouvrirFicheJoueur(pubId) {
+    const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
+    const u = (window._livePeers && window._livePeers[pubId]) || seen[pubId];
+    if (!u) return;
+    let m = document.getElementById('ficheJoueurModal');
+    if (!m) {
+        m = document.createElement('div');
+        m.id = 'ficheJoueurModal';
+        m.onclick = (e) => { if (e.target === m) m.style.display = 'none'; };
+        m.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.88);z-index:9998;display:flex;align-items:center;justify-content:center;padding:16px';
+        document.body.appendChild(m);
+    }
+    const auObj = CATALOGUE_BOUTIQUE.find(x => x.id === u.aura);
+    const auCss = auObj ? 'box-shadow:' + auObj.css + ';border:' + auObj.brd + ';' : 'border:2px solid #06b6d4;';
+    const vipMap = { cadre_royal: '👑 ', cadre_emeraude: '💠 ', cadre_plasma: '⚡ ', cadre_omega: '🔱 ' };
+    const vip = vipMap[u.cadre] || '';
+    const rang = u.omega ? '🏆 MAITRE OMEGA (5/5)' : '🎯 Explorateur (' + (u.lvl||0) + '/5 defis)';
+    const online = (Date.now() - (u.ts || 0)) < 45000;
+    const bigAvatarHtml = htmlBlasonExact(u, 110, 'border-radius:12px;margin:0 auto 10px auto;display:block;' + auCss, '');
+    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    m.innerHTML = '<div style="background:#0f172a;border:1px solid #38bdf8;border-radius:14px;padding:16px;max-width:300px;width:100%;text-align:center;color:#f8fafc;box-shadow:0 20px 40px rgba(0,0,0,0.7)">' +
+        bigAvatarHtml +
+        '<div style="font-size:16px;font-weight:bold;color:#38bdf8">' + vip + esc(u.user) + '</div>' +
+        '<div style="font-size:11px;color:#94a3b8;margin-bottom:8px">ID : #' + u.pubId.slice(0,6) + ' • ' + (online ? '🟢 En ligne' : '⚪ Hors-ligne') + '</div>' +
+        '<div style="background:#1e293b;padding:8px;border-radius:8px;font-size:12px;margin-bottom:12px;color:#facc15;font-weight:bold">' + rang + '</div>' +
+        '<div style="display:flex;gap:8px">' +
+        '<button type="button" onclick="document.getElementById(\'ficheJoueurModal\').style.display=\'none\';selectionnerCible(\'' + u.pubId + '\',\'' + (u.user||'').replace(/'/g,'') + '\');basculerInbox(true)" style="flex:1;margin:0;padding:8px;background:#38bdf8;color:#0f172a;font-weight:bold;border-radius:8px">💬 Ecrire</button>' +
+        '<button type="button" onclick="document.getElementById(\'ficheJoueurModal\').style.display=\'none\'" style="width:auto;margin:0;padding:8px 12px;background:#334155;color:#fff;border-radius:8px">Fermer</button>' +
+        '</div></div>';
+    m.style.display = 'flex';
+}
 function rendreListeJoueurs() {
     const box = document.getElementById('listeJoueurs'); if (!box) return;
     const q = (document.getElementById('searchRadarIn')?.value || '').trim().toLowerCase().replace(/^#/, '');
@@ -129,7 +189,10 @@ function rendreListeJoueurs() {
         }
         const vipMap = { cadre_royal: '👑 ', cadre_emeraude: '💠 ', cadre_plasma: '⚡ ', cadre_omega: '🔱 ' }; const vip = vipMap[u.cadre] || ''; const bg = vip + (u.omega ? '🏆 OMEGA' : 'Defis ' + (u.lvl||0) + '/5');
         const etatTxt = u.online ? '' : ' <small style="color:#64748b">(hors-ligne)</small>';
-        return '<div onclick="selectionnerCible(\'' + u.pubId + '\',\'' + su + '\')" style="opacity:' + op + ';background:#1e293b;border:1px solid ' + (u.omega?'#facc15':'#334155') + ';border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span>' + dt + ' <b>' + su + '</b> <small style="color:#94a3b8">#' + u.pubId.slice(0,6) + '</small>' + etatTxt + '</span><span style="background:#0f172a;color:#38bdf8;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:bold">' + bg + ' 🎯</span></div>';
+        const auObj = CATALOGUE_BOUTIQUE.find(x => x.id === u.aura);
+        const auCss = auObj ? 'box-shadow:' + auObj.css + ';border:' + auObj.brd + ';' : 'border:1px solid #475569;';
+        const avImg = htmlBlasonExact(u, 28, 'border-radius:6px;vertical-align:middle;margin-right:7px;cursor:zoom-in;flex-shrink:0;' + auCss, 'onclick="event.stopPropagation();ouvrirFicheJoueur(\'' + u.pubId + '\')" title="Voir le profil en taille reelle"');
+        return '<div onclick="selectionnerCible(\'' + u.pubId + '\',\'' + su + '\')" style="opacity:' + op + ';background:#1e293b;border:1px solid ' + (u.omega?'#facc15':'#334155') + ';border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span style="display:flex;align-items:center">' + avImg + '<span>' + dt + ' <b>' + su + '</b> <small style="color:#94a3b8">#' + u.pubId.slice(0,6) + '</small>' + etatTxt + '</span></span><span style="background:#0f172a;color:#38bdf8;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:bold">' + bg + ' 🎯</span></div>';
     }).join('');
 }
 function getCanalRadar() {
@@ -165,8 +228,8 @@ async function publierPresenceLive() {
     const isAuth = Boolean(localStorage.getItem('picode_pseudo') && localStorage.getItem('picode_acc_hash'));
     const p = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
     const st = isAuth ? JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}') : {gen:0,lvl:[]};
-    const pubId = await getMonPubId();
-    const cadreVip = isAuth ? (getEtatPoints().saved.cadre || '') : ''; window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), cadre:cadreVip, ts:Date.now()}));
+    const pubId = await getMonPubId(); window._myPubId = pubId;
+    const wPres = getEtatPoints().saved; const cadreVip = isAuth ? (wPres.cadre || '') : ''; const auraVip = isAuth ? (wPres.aura || '') : ''; window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), cadre:cadreVip, aura:auraVip, blason:isAuth ? (window._monBlasonData || null) : null, ts:Date.now()}));
 }
 function majBtnNotif() {
     const b = document.getElementById('btnNotifPerm');
@@ -466,7 +529,7 @@ async function validerParrain() {
     if (myPid.startsWith(m[1])) { res.innerText = '❌ Tu ne peux pas utiliser ton propre code !'; return; }
     w.parrainUsed = m[1]; w.bonus = (w.bonus || 0) + 150; sauverWallet(w);
     if (inp) inp.value = '';
-    if (window._mqttClient && window._mqttClient.connected) window._mqttClient.publish(getCanalRadar() + '/parrain/' + m[1], JSON.stringify({ fromId: myPid, ts: Date.now() }));
+    if (window._mqttClient && window._mqttClient.connected) window._mqttClient.publish(getCanalRadar() + '/parrain/' + m[1], JSON.stringify({ fromId: myPid, fromUser: (localStorage.getItem('picode_pseudo') || 'Anonyme').trim(), ts: Date.now() }));
     res.innerText = '🎉 Parrainage valide ! +150 Pi-Points credites !';
 }
 
@@ -497,7 +560,7 @@ function appliquerCosmetiques() {
     document.body.style.background = th.bg;
     document.querySelectorAll('.card, #inboxPanel, #shopPanel').forEach(el => { el.style.background = th.card; });
     const au = CATALOGUE_BOUTIQUE.find(x => x.id === saved.aura);
-    const blason = document.getElementById('avMain') || document.querySelector('canvas[onclick*="ouvrirProfil"]');
+    const blason = document.getElementById('cvBlason');
     if (blason) { blason.style.boxShadow = au ? au.css : ''; blason.style.border = au ? au.brd : ''; blason.style.borderRadius = '12px'; }
     const gr = CATALOGUE_BOUTIQUE.find(x => x.id === saved.grille);
     const cv = document.getElementById('cv');
@@ -523,6 +586,16 @@ async function majAffichagePoints() {
     const { total, saved, isOmega } = getEtatPoints();
     const el = document.getElementById('piPointsVal'); if (el) el.innerText = isOmega ? total + ' (👑)' : total;
     const inp = document.getElementById('monCodeParrain'); if (inp && !inp.value) inp.value = await getMonCodeParrain();
+    const stBox = document.getElementById('parrainStatsBox');
+    if (stBox) {
+        const nb = (saved.filleuls || []).length;
+        const ptsGagnes = nb * 200;
+        const monParrainTxt = saved.parrainUsed ? '<div style="color:#38bdf8;margin-bottom:4px">✅ Parraine par : <b>#' + saved.parrainUsed + '</b> (+150 pts)</div>' : '';
+        const logHtml = (saved.filleulsLog && saved.filleulsLog.length)
+            ? '<div style="max-height:85px;overflow-y:auto;margin-top:4px;display:flex;flex-direction:column;gap:3px">' + saved.filleulsLog.map(f => '<div style="background:#0f172a;padding:3px 6px;border-radius:4px;display:flex;justify-content:space-between"><span>👤 <b>' + f.user + '</b> <small style="color:#64748b">#' + f.id.slice(0,6) + '</small></span><span style="color:#22c55e;font-size:10px">+200 pts • ' + f.date + '</span></div>').join('') + '</div>'
+            : '<div style="color:#64748b;font-size:10px;margin-top:2px">Aucun filleul detecte pour le moment. Partage ton QR Code !</div>';
+        stBox.innerHTML = monParrainTxt + '<div style="display:flex;justify-content:space-between;align-items:center"><span>👥 <b>Filleuls parraines : ' + nb + '</b></span><span style="color:#facc15;font-weight:bold">+' + ptsGagnes + ' pts</span></div>' + logHtml;
+    }
     const box = document.getElementById('shopItems'); if (!box) return;
     box.style.maxHeight = '210px'; box.style.overflowY = 'auto';
     box.innerHTML = CATALOGUE_BOUTIQUE.map(it => {
@@ -544,7 +617,7 @@ async function initRadarHybride() {
     if (window._mqttClient && window._mqttClient.connected) return;
     const myPub = await getMonPubId(), canal = getCanalRadar(), cl = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {clientId:'picode_' + myPub + '_' + Math.floor(Math.random()*999)});
     window._mqttClient = cl;
-    cl.on('connect', () => { cl.subscribe(canal + '/presence/+'); const wRef = getEtatPoints().saved; if (wRef.parrainUsed && !wRef.parrainNotified) { getMonPubId().then(pid => { cl.publish(canal + '/parrain/' + wRef.parrainUsed, JSON.stringify({ fromId: pid, ts: Date.now() })); wRef.parrainNotified = true; sauverWallet(wRef); }); } cl.subscribe(canal + '/inbox/' + myPub); cl.subscribe(canal + '/parrain/' + myPub.slice(0, 6)); publierPresenceLive(); majStatutReseau(); });
+    cl.on('connect', () => { cl.subscribe(canal + '/presence/+'); setTimeout(publierPresenceLive, 1200); const wRef = getEtatPoints().saved; if (wRef.parrainUsed && !wRef.parrainNotified) { getMonPubId().then(pid => { cl.publish(canal + '/parrain/' + wRef.parrainUsed, JSON.stringify({ fromId: pid, fromUser: (localStorage.getItem('picode_pseudo') || 'Anonyme').trim(), ts: Date.now() })); wRef.parrainNotified = true; sauverWallet(wRef); }); } cl.subscribe(canal + '/inbox/' + myPub); cl.subscribe(canal + '/parrain/' + myPub.slice(0, 6)); publierPresenceLive(); majStatutReseau(); });
     cl.on('close', majStatutReseau);
     cl.on('offline', majStatutReseau);
     cl.on('message', (tp, mg) => {
@@ -555,13 +628,26 @@ async function initRadarHybride() {
                 if (d.user && d.user.toLowerCase() !== 'anonyme' && d.pubId) {
                     try {
                         const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
-                        seen[d.pubId] = { user: d.user, pubId: d.pubId, lvl: d.lvl || 0, omega: Boolean(d.omega), lastSeen: Date.now() };
+                        seen[d.pubId] = { user: d.user, pubId: d.pubId, lvl: d.lvl || 0, omega: Boolean(d.omega), blason: d.blason || (seen[d.pubId]?.blason || null), aura: d.aura || '', cadre: d.cadre || '', lastSeen: Date.now() };
                         localStorage.setItem('picode_seen_peers', JSON.stringify(seen));
                     } catch(e) {}
                 }
                 rendreListeJoueurs();
             }
-            else if (tp.includes('/parrain/') && d.fromId) { const w = getEtatPoints().saved; w.filleuls = w.filleuls || []; if (!w.filleuls.includes(d.fromId)) { w.filleuls.push(d.fromId); w.bonus = (w.bonus || 0) + 200; sauverWallet(w); const eqSon = getEtatPoints().saved.son; if (eqSon) jouerCarillonBoutique(eqSon); else jouerNotifSonore(); document.getElementById('res').innerText = '🎉 Nouveau filleul sur le Radar ! +200 Pi-Points gagnes !'; } }
+            else if (tp.includes('/parrain/') && d.fromId) {
+                const w = getEtatPoints().saved;
+                w.filleuls = w.filleuls || [];
+                w.filleulsLog = w.filleulsLog || [];
+                if (!w.filleuls.includes(d.fromId)) {
+                    w.filleuls.push(d.fromId);
+                    const dt = new Date().toLocaleDateString([], {day:'2-digit', month:'2-digit'}) + ' ' + new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+                    w.filleulsLog.unshift({ id: d.fromId, user: d.fromUser || 'Nouveau membre', date: dt });
+                    w.bonus = (w.bonus || 0) + 200;
+                    sauverWallet(w);
+                    const eqSon = w.son; if (eqSon) jouerCarillonBoutique(eqSon); else jouerNotifSonore();
+                    document.getElementById('res').innerText = '🎉 Filleul ' + (d.fromUser || '#' + d.fromId.slice(0,6)) + ' parraine ! +200 Pi-Points !';
+                }
+            }
             else if (tp.includes('/inbox/') && (d.wavB64 || d.texte)) {
                 const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
                 const item = d.type === 'TEXTE' ? {dir:'in', type:'TEXTE', texte: d.texte, heure} : {dir:'in', type:'PICODE', wavB64: d.wavB64, heure};
@@ -584,3 +670,5 @@ async function lireInboxLive(pid, idx) {
     } catch(e) { res.innerText = '❌ Erreur lecture audio Pi-Code'; }
 }
 setTimeout(() => { majBtnNotif(); appliquerCosmetiques(); majAffichagePoints(); verifierRefUrl(); initRadarHybride(); }, 600);
+
+setTimeout(() => { if (typeof rendreListeJoueurs === 'function') rendreListeJoueurs(); }, 1000);
