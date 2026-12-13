@@ -1063,3 +1063,20 @@ setTimeout(() => {
     }
     rendreGalerieEditionsLimitees(); if (typeof majSelecteurCession === 'function') majSelecteurCession();
 }, 1100);
+
+setTimeout(() => {
+    const pDetails = document.getElementById('profilDetails');
+    if (pDetails && !document.getElementById('btnForceSync')) {
+        const btn = document.createElement('button');
+        btn.id = 'btnForceSync';
+        btn.type = 'button';
+        btn.innerText = '🔄 Synchroniser mes appareils maintenant';
+        btn.style.cssText = 'width:95%;margin:6px auto;padding:8px;background:#0ea5e9;color:#0f172a;font-weight:bold;font-size:12px;border-radius:8px;cursor:pointer';
+        btn.onclick = async () => {
+            btn.innerText = '⏳ Synchronisation en cours...';
+            await envoyerSyncCompte(false);
+            setTimeout(() => { btn.innerText = '✅ Sync envoyee ! (Ouvre l autre appareil en meme temps)'; }, 600);
+        };
+        pDetails.insertAdjacentElement('afterend', btn);
+    }
+}, 900);
