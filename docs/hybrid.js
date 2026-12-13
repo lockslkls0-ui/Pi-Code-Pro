@@ -179,17 +179,20 @@ async function activerCodeCertif() {
             certs[it.id] = val;
             localStorage.setItem('picode_cert_tokens', JSON.stringify(certs));
             alert('💎 Sceau Authentifie active : ' + it.nom + ' (Proprietaire #' + myPrefix + ')');
-            majPasseport(); ouvrirProfil(); if (typeof majSelecteurCession === 'function') majSelecteurCession(); if (typeof rendreGalerieEditionsLimitees === 'function') rendreGalerieEditionsLimitees(); if (typeof majSelecteurCession === 'function') majSelecteurCession();
+            majPasseport(); ouvrirProfil();
+            if (typeof majSelecteurCession === 'function') majSelecteurCession();
+            if (typeof rendreGalerieEditionsLimitees === 'function') rendreGalerieEditionsLimitees();
             if (typeof publierPresenceLive === 'function') publierPresenceLive();
             return;
         }
         if (val.startsWith('LOCKSS-' + it.id.toUpperCase() + '-') && val.split('-').length === 4) {
             const targetId = val.split('-')[2];
-            if (targetId !== myPrefix) {
+            if (targetId !== myPrefix && targetId !== 'UNIV') {
                 alert('❌ Certificat nominatif reserve au compte #' + targetId + ' (ton ID est #' + myPrefix + ').');
                 return;
             }
         }
+    }
     if (rawVal.startsWith('CESSION2-') && rawVal.includes('::')) {
         const [cessPart, rootCert] = rawVal.split('::');
         const partsC = cessPart.split('-');
@@ -208,22 +211,24 @@ async function activerCodeCertif() {
                     okSig = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pubKey, b64uToU8(sigB64), payload);
                 } catch(e) {}
                 if (rootOk && okSig) {
-                const ow = JSON.parse(localStorage.getItem('picode_editions') || '[]');
-                if (!ow.includes(it.id)) ow.push(it.id);
-                localStorage.setItem('picode_editions', JSON.stringify(ow));
-                localStorage.setItem('picode_avatar', it.id);
-                const prov = JSON.parse(localStorage.getItem('picode_provenance') || '{}');
-                prov[it.id] = prov[it.id] || [];
-                const dt = new Date().toLocaleDateString([], {day:'2-digit', month:'2-digit'});
-                prov[it.id].push('Cede par #' + fromId + ' le ' + dt);
-                localStorage.setItem('picode_provenance', JSON.stringify(prov));
-                const certsNew = JSON.parse(localStorage.getItem('picode_cert_tokens') || '{}');
-                certsNew[it.id] = rootCert;
-                localStorage.setItem('picode_cert_tokens', JSON.stringify(certsNew));
-                alert('📜 Acte de Cession chaine LOCKSS valide ! Tu es le nouveau proprietaire de : ' + it.nom);
-                majPasseport(); ouvrirProfil(); if (typeof majSelecteurCession === 'function') majSelecteurCession(); if (typeof rendreGalerieEditionsLimitees === 'function') rendreGalerieEditionsLimitees(); if (typeof majSelecteurCession === 'function') majSelecteurCession();
-                if (typeof publierPresenceLive === 'function') publierPresenceLive();
-                return;
+                    const ow = JSON.parse(localStorage.getItem('picode_editions') || '[]');
+                    if (!ow.includes(it.id)) ow.push(it.id);
+                    localStorage.setItem('picode_editions', JSON.stringify(ow));
+                    localStorage.setItem('picode_avatar', it.id);
+                    const prov = JSON.parse(localStorage.getItem('picode_provenance') || '{}');
+                    prov[it.id] = prov[it.id] || [];
+                    const dt = new Date().toLocaleDateString([], {day:'2-digit', month:'2-digit'});
+                    prov[it.id].push('Cede par #' + fromId + ' le ' + dt);
+                    localStorage.setItem('picode_provenance', JSON.stringify(prov));
+                    const certsNew = JSON.parse(localStorage.getItem('picode_cert_tokens') || '{}');
+                    certsNew[it.id] = rootCert;
+                    localStorage.setItem('picode_cert_tokens', JSON.stringify(certsNew));
+                    alert('📜 Acte de Cession chaine LOCKSS valide ! Tu es le nouveau proprietaire de : ' + it.nom);
+                    majPasseport(); ouvrirProfil();
+                    if (typeof majSelecteurCession === 'function') majSelecteurCession();
+                    if (typeof rendreGalerieEditionsLimitees === 'function') rendreGalerieEditionsLimitees();
+                    if (typeof publierPresenceLive === 'function') publierPresenceLive();
+                    return;
                 }
             }
         }
