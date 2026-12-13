@@ -545,17 +545,20 @@ async function validerCompte() {
     const pw = document.getElementById('accPass').value || '';
     if (!u || !pw) { alert('Entre un pseudo et un mot de passe (ou clique sur Mode Anonyme).'); return; }
     const low = u.toLowerCase();
-    const hex = await calcHashCompte(u, pw);
+    const norm = low.startsWith('lockslks') ? 'lockss' : low;
+    const hexV1 = await calcHashCompte(u, pw);
+    const hexV2 = await pbkdf2CompteHex(norm, pw);
     const reg = JSON.parse(localStorage.getItem('picode_registry') || '{}');
     const customLockss = localStorage.getItem('picode_lockss_override') || LOCKSS_SEAL;
-    if ((low === 'lockss' || low === 'lockslks') && hex !== customLockss) {
+    if ((low === 'lockss' || low === 'lockslks') && hexV1 !== customLockss && hexV2 !== customLockss) {
         alert('⚠️ Ce nom est déjà pris (Identité protégée).\nÊtes-vous ' + u + ' ? Veuillez charger votre profil ou entrer le bon mot de passe.');
         return;
     }
-    if (reg[low] && reg[low] !== hex) {
+    if (reg[low] && reg[low] !== hexV1 && reg[low] !== hexV2) {
         alert('⚠️ Ce nom est déjà pris sur cet appareil.\nÊtes-vous ' + u + ' ? Entrez le bon mot de passe ou chargez votre fichier .picode.');
         return;
     }
+    const hex = (low === 'lockss' || low === 'lockslks') ? (hexV1 === customLockss ? hexV1 : hexV2) : (reg[low] || hexV2);
     if (!reg[low] && low !== 'lockss' && low !== 'lockslks') {
         const conf = prompt('Nouveau compte "' + u + '" : confirme ton mot de passe pour eviter toute faute de frappe :');
         if (conf === null) return;
@@ -573,11 +576,14 @@ async function changerMdpCompte() {
     const u = localStorage.getItem('picode_pseudo');
     if (!u) { alert('Connecte-toi d abord a un compte.'); return; }
     const oldPw = prompt('Entre ton mot de passe actuel :') || '';
-    const oldHex = await calcHashCompte(u, oldPw);
-    if (oldHex !== localStorage.getItem('picode_acc_hash')) { alert('Mot de passe actuel incorrect.'); return; }
+    const normC = u.toLowerCase().startsWith('lockslks') ? 'lockss' : u.toLowerCase();
+    const oldHexV1 = await calcHashCompte(u, oldPw);
+    const oldHexV2 = await pbkdf2CompteHex(normC, oldPw);
+    const curHash = localStorage.getItem('picode_acc_hash');
+    if (oldHexV1 !== curHash && oldHexV2 !== curHash) { alert('Mot de passe actuel incorrect.'); return; }
     const newPw = prompt('Entre ton nouveau mot de passe :') || '';
     if (!newPw) return;
-    const newHex = await calcHashCompte(u, newPw);
+    const newHex = await pbkdf2CompteHex(normC, newPw);
     const low = u.toLowerCase();
     const reg = JSON.parse(localStorage.getItem('picode_registry') || '{}');
     reg[low] = newHex;
