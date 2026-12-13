@@ -1,3 +1,4 @@
+window._threads = JSON.parse(localStorage.getItem('picode_threads_v1') || '{}');
 window._livePeers = window._livePeers || {};
 const SCEAUX_CERTIFIES = [
     {id:'lockss', nom:'LOCKSS PRO #00', type:'lockss', img:'sceaux/lockss_pro.png'},
@@ -551,7 +552,8 @@ function afficherPopupMsg(peerId, peerName, msgObj) {
     
 }
 
-function sauverThreads() {
+function sauverThreads(forceOverwrite) {
+    if (forceOverwrite) { try { localStorage.setItem('picode_threads_v1', JSON.stringify(window._threads || {})); } catch(e) {} return; }
     try {
         const disk = JSON.parse(localStorage.getItem('picode_threads_v1') || '{}');
         const mem = window._threads || {};
@@ -601,6 +603,80 @@ function resoudreTargetPubId(target) {
     }
     return target.pubId;
 }
+
+// === PARTAGE ANNUAIRE GLOBAL P2P & FILE D'ATTENTE HORS-LIGNE ===
+function diffuserAnnuaireGlobal() {
+    if (!window._mqttClient || !window._mqttClient.connected) return;
+    try {
+        const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
+        const entries = Object.values(seen).filter(u => u && u.pubId && u.user && u.user.toLowerCase() !== 'anonyme');
+        if (!entries.length) return;
+        const compact = entries.slice(0, 60).map(u => ({
+            user: u.user, pubId: u.pubId, lvl: u.lvl || 0, omega: Boolean(u.omega),
+            blason: u.blason || null, certifs: (u.certifs || []).slice(0, 8),
+            aura: u.aura || '', cadre: u.cadre || '', lastSeen: u.lastSeen || Date.now()
+        }));
+        window._mqttClient.publish(getCanalRadar() + '/directory', JSON.stringify({ sender: window._myPubId || '', list: compact }));
+    } catch(e) {}
+}
+function fusionnerAnnuaireGlobal(list) {
+    if (!Array.isArray(list)) return;
+    try {
+        const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
+        let changed = false;
+        list.forEach(u => {
+            if (!u || !u.pubId || !u.user || u.user.toLowerCase() === 'anonyme') return;
+            const dupKey = Object.keys(seen).find(k => k !== u.pubId && (seen[k]?.user || '').toLowerCase() === u.user.toLowerCase());
+            if (dupKey) {
+                if ((u.lastSeen || 0) >= (seen[dupKey].lastSeen || 0)) { delete seen[dupKey]; }
+                else { return; }
+            }
+            if (!seen[u.pubId] || (u.lastSeen || 0) > (seen[u.pubId].lastSeen || 0)) {
+                seen[u.pubId] = Object.assign({}, seen[u.pubId] || {}, u);
+                changed = true;
+            }
+        });
+        if (changed) {
+            localStorage.setItem('picode_seen_peers', JSON.stringify(seen));
+            if (typeof rendreListeJoueurs === 'function') rendreListeJoueurs();
+        }
+    } catch(e) {}
+}
+function mettreEnFileAttente(toId, toUser, packet) {
+    try {
+        const q = JSON.parse(localStorage.getItem('picode_outbox_v1') || '[]');
+        q.push({ id: Date.now() + '_' + Math.random().toString(36).slice(2, 6), toId, toUser, packet, ts: Date.now() });
+        localStorage.setItem('picode_outbox_v1', JSON.stringify(q.slice(-50)));
+    } catch(e) {}
+}
+function viderFileAttentePour(targetPubId) {
+    if (!window._mqttClient || !window._mqttClient.connected) return;
+    try {
+        const q = JSON.parse(localStorage.getItem('picode_outbox_v1') || '[]');
+        if (!q.length) return;
+        const rest = [];
+        let sentCount = 0;
+        q.forEach(item => {
+            const resolved = resoudreTargetPubId({ pubId: item.toId, user: item.toUser });
+            if (!targetPubId || resolved === targetPubId || item.toId === targetPubId) {
+                const isOnline = Boolean(window._livePeers && window._livePeers[resolved] && (Date.now() - window._livePeers[resolved].ts < 45000));
+                if (isOnline) {
+                    window._mqttClient.publish(getCanalRadar() + '/inbox/' + resolved, JSON.stringify(item.packet));
+                    sentCount++;
+                } else {
+                    rest.push(item);
+                }
+            } else {
+                rest.push(item);
+            }
+        });
+        localStorage.setItem('picode_outbox_v1', JSON.stringify(rest));
+        if (sentCount > 0) {
+            document.getElementById('res').innerText = '✅ ' + sentCount + ' message(s) en attente remis en direct !';
+        }
+    } catch(e) {}
+}
+
 async function envoyerLiveCible() {
     if (!window._targetPeer || !window._mqttClient || !window._mqttClient.connected || !window._lastWav) return;
     const u8 = new Uint8Array(await window._lastWav.arrayBuffer()), b64 = btoa(String.fromCharCode(...u8));
@@ -608,9 +684,17 @@ async function envoyerLiveCible() {
     const from = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
     const fromId = await getMonPubId();
     const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
-    window._mqttClient.publish(getCanalRadar() + '/inbox/' + resoudreTargetPubId(window._targetPeer), JSON.stringify({type:'PICODE', from, fromId, wavB64:b64}));
-    ajouterMsgThread(resoudreTargetPubId(window._targetPeer), window._targetPeer.user, {dir:'out', type:'PICODE', wavB64:b64, heure}, false);
-    document.getElementById('res').innerText = '⚡ Pi-Code envoye en direct a ' + window._targetPeer.user + ' !';
+    const destId = resoudreTargetPubId(window._targetPeer);
+    const pkt = {type:'PICODE', from, fromId, wavB64:b64};
+    const isDestOn = Boolean(window._livePeers && window._livePeers[destId] && (Date.now() - window._livePeers[destId].ts < 45000));
+    if (isDestOn) {
+        window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify(pkt));
+        document.getElementById('res').innerText = '⚡ Pi-Code envoye en direct a ' + window._targetPeer.user + ' !';
+    } else {
+        mettreEnFileAttente(destId, window._targetPeer.user, pkt);
+        document.getElementById('res').innerText = '⏳ ' + window._targetPeer.user + ' est hors-ligne : Pi-Code stocke et remis des sa connexion !';
+    }
+    ajouterMsgThread(destId, window._targetPeer.user, {dir:'out', type:'PICODE', wavB64:b64, heure: heure + (isDestOn ? '' : ' ⏳')}, false);
 }
 async function envoyerClairCible() {
     const res = document.getElementById('res'), box = document.getElementById('msgIn'), txt = (box?.value || '').trim();
@@ -621,8 +705,17 @@ async function envoyerClairCible() {
     const from = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
     const fromId = await getMonPubId();
     const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
-    window._mqttClient.publish(getCanalRadar() + '/inbox/' + resoudreTargetPubId(window._targetPeer), JSON.stringify({type:'TEXTE', from, fromId, texte:txt}));
-    ajouterMsgThread(resoudreTargetPubId(window._targetPeer), window._targetPeer.user, {dir:'out', type:'TEXTE', texte:txt, heure}, false);
+    const destId = resoudreTargetPubId(window._targetPeer);
+    const pkt = {type:'TEXTE', from, fromId, texte:txt};
+    const isDestOn = Boolean(window._livePeers && window._livePeers[destId] && (Date.now() - window._livePeers[destId].ts < 45000));
+    if (isDestOn) {
+        window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify(pkt));
+        document.getElementById('res').innerText = '💬 Message remis en direct a ' + window._targetPeer.user + ' !';
+    } else {
+        mettreEnFileAttente(destId, window._targetPeer.user, pkt);
+        document.getElementById('res').innerText = '⏳ ' + window._targetPeer.user + ' est hors-ligne : message mis en attente (remis des son retour) !';
+    }
+    ajouterMsgThread(destId, window._targetPeer.user, {dir:'out', type:'TEXTE', texte:txt, heure: heure + (isDestOn ? '' : ' ⏳')}, false);
     box.value = '';
     res.innerText = '💬 Message envoye a ' + window._targetPeer.user + ' !';
 }
@@ -647,7 +740,7 @@ function supprimerConversation(peerId, ev) {
     if (ev) ev.stopPropagation();
     delete window._threads[peerId];
     if (window._activeThread === peerId) window._activeThread = null;
-    sauverThreads();
+    sauverThreads(true);
     rendreInboxLive();
 }
 function supprimerMsgThread(peerId, idx) {
@@ -657,7 +750,7 @@ function supprimerMsgThread(peerId, idx) {
         delete window._threads[peerId];
         window._activeThread = null;
     }
-    sauverThreads();
+    sauverThreads(true);
     rendreInboxLive();
 }
 function viderInboxLive() {
@@ -921,7 +1014,7 @@ async function initRadarHybride() {
     cl.on('connect', async () => {
         const curPub = await getMonPubId();
         window._myPubId = curPub;
-        cl.subscribe(canal + '/presence/+');
+        cl.subscribe(canal + '/presence/+'); cl.subscribe(canal + '/directory'); cl.subscribe(canal + '/directory_req'); cl.publish(canal + '/directory_req', JSON.stringify({ reqBy: curPub })); setTimeout(diffuserAnnuaireGlobal, 1500);
         cl.subscribe(canal + '/inbox/' + curPub);
         cl.subscribe(canal + '/parrain/' + curPub.slice(0, 6));
         cl.subscribe(canal + '/sync/' + curPub);
@@ -941,7 +1034,9 @@ async function initRadarHybride() {
     cl.on('message', (tp, mg) => {
         try {
             const d = JSON.parse(mg.toString());
-            if (tp.includes('/presence/')) {
+            if (tp.endsWith('/directory_req') && d.reqBy !== window._myPubId) { diffuserAnnuaireGlobal(); }
+            else if (tp.endsWith('/directory') && d.sender !== window._myPubId) { fusionnerAnnuaireGlobal(d.list); }
+            else if (tp.includes('/presence/')) {
                 if (d.user && d.user.toLowerCase() !== 'anonyme') {
                     Object.keys(window._livePeers).forEach(k => { if (k !== d.pubId && (window._livePeers[k]?.user || '').toLowerCase() === d.user.toLowerCase()) delete window._livePeers[k]; });
                 }
@@ -953,7 +1048,7 @@ async function initRadarHybride() {
                         localStorage.setItem('picode_seen_peers', JSON.stringify(seen));
                     } catch(e) {}
                 }
-                rendreListeJoueurs();
+                rendreListeJoueurs(); if (d.pubId && d.pubId !== window._myPubId) { viderFileAttentePour(d.pubId); setTimeout(diffuserAnnuaireGlobal, 1200); }
             }
             else if (tp.includes('/parrain/') && d.fromId) {
                 const w = getEtatPoints().saved;
