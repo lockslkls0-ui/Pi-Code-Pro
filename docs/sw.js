@@ -28,3 +28,4 @@ self.addEventListener("fetch", e => {
             .catch(() => caches.match(e.request))
     );
 });
+// v1797129165

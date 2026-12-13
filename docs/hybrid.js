@@ -489,7 +489,7 @@ async function publierPresenceLive() {
     const p = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
     const st = isAuth ? JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}') : {gen:0,lvl:[]};
     const pubId = await getMonPubId(); window._myPubId = pubId;
-    const wPres = getEtatPoints().saved; const cadreVip = isAuth ? (wPres.cadre || '') : ''; const auraVip = isAuth ? (wPres.aura || '') : ''; window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), cadre:cadreVip, aura:auraVip, blason:isAuth ? (window._monBlasonData || null) : null, certifs:getMesSceauxCertifies(), ts:Date.now()}));
+    const wPres = getEtatPoints().saved; const cadreVip = isAuth ? (wPres.cadre || '') : ''; const auraVip = isAuth ? (wPres.aura || '') : ''; window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), cadre:cadreVip, aura:auraVip, blason:isAuth ? (window._monBlasonData || null) : null, certifs:getMesSceauxCertifies().slice(0, 12), ts:Date.now()}));
 }
 function majBtnNotif() {
     const b = document.getElementById('btnNotifPerm');
@@ -893,6 +893,9 @@ async function initRadarHybride() {
         try {
             const d = JSON.parse(mg.toString());
             if (tp.includes('/presence/')) {
+                if (d.user && d.user.toLowerCase() !== 'anonyme') {
+                    Object.keys(window._livePeers).forEach(k => { if (k !== d.pubId && (window._livePeers[k]?.user || '').toLowerCase() === d.user.toLowerCase()) delete window._livePeers[k]; });
+                }
                 window._livePeers[d.pubId] = Object.assign(d, {ts:Date.now()});
                 if (d.user && d.user.toLowerCase() !== 'anonyme' && d.pubId) {
                     try {
