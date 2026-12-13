@@ -40,7 +40,7 @@ async function getMonPubId() {
     if (!pid) { pid = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2,'0')).join('').toUpperCase(); localStorage.setItem('picode_pub_id', pid); }
     return pid;
 }
-const LOCKSS_ECDSA_PUB_JWK = {"kty":"EC","crv":"P-256","x":"uk7Gg-xA56iVZexMs6acIrpSTCQBYE1T_rVo8QBH8Aw","y":"A6DEYfp_RicZA1fCm4Phn26yV5SBBVLIqO8hGZ84FP4","ext":true};
+const LOCKSS_ECDSA_PUB_JWK = {"kty":"EC","crv":"P-256","x":"m3QWdVxIihdA2Cn6f4w4OkfaYQ3D1yZr0TlXYwXVHRw","y":"tD32RxWZDkTJIMNH8-ofEUeDxl_VkVG1oTg1ir8lWxM","ext":true};
 function b64uToU8(s) {
     const pad = s + '='.repeat((4 - (s.length % 4)) % 4);
     const bin = atob(pad.replace(/-/g, '+').replace(/_/g, '/'));
