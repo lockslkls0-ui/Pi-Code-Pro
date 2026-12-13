@@ -1,27 +1,30 @@
-const C="picode-1796837474";self.addEventListener("install",e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>c.addAll(["./","./index.html","./manifest.json"])))});self.addEventListener("activate",e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k!==C).map(k=>caches.delete(k))))));self.addEventListener("fetch",e=>e.respondWith(fetch(e.request).catch(()=>caches.match(e.request))));
+const C = "picode-v1797126038";
+const ASSETS = ['./', './index.html', './hybrid.js', './qrcode.min.js', './manifest.json', './sceaux/ed06.png', './sceaux/ed07.png', './sceaux/ed08.png', './sceaux/ed09.png', './sceaux/ed10.png', './sceaux/ed11.png', './sceaux/ed12.png', './sceaux/ed13.png', './sceaux/ed14.png', './sceaux/ed15.png', './sceaux/gen01.png', './sceaux/gen02.png', './sceaux/gen03.png', './sceaux/gen04.png', './sceaux/lag01.png', './sceaux/lag02.png', './sceaux/lag03.png', './sceaux/lockss_pro.png', './sceaux/phi01.png', './sceaux/phi02.png', './sceaux/phi03.png', './sceaux/v01.png', './sceaux/v02.png', './sceaux/v03.png', './sceaux/v04.png', './sceaux/v05.png'];
 
-// v1797045263
-// v1797047831
-// v1797048103
-// v1797049892
-// v1797051788
-// v1797057512
-// v1797062153
-// v1797066182
-// v1797067030
-// v1797068162
-// v1797068445
-// v1797069340
-// v1797072020
-// v1797077115
-// v1797078982
-// v1797079691
-// v1797080616
-// v1797081855
-// v1797082227
-// v1797116310
-// v1797116707
-// v1797117721
-// v1797120840
-// v1797122039
-// v1797122545
+self.addEventListener("install", e => {
+    self.skipWaiting();
+    e.waitUntil(caches.open(C).then(c => Promise.allSettled(ASSETS.map(u => c.add(u)))));
+});
+
+self.addEventListener("activate", e => {
+    e.waitUntil(
+        caches.keys()
+            .then(ks => Promise.all(ks.filter(k => k !== C).map(k => caches.delete(k))))
+            .then(() => self.clients.claim())
+    );
+});
+
+self.addEventListener("fetch", e => {
+    if (e.request.method !== "GET" || !e.request.url.startsWith("http")) return;
+    e.respondWith(
+        fetch(e.request)
+            .then(res => {
+                if (res && res.status === 200) {
+                    const copy = res.clone();
+                    caches.open(C).then(c => c.put(e.request, copy));
+                }
+                return res;
+            })
+            .catch(() => caches.match(e.request))
+    );
+});
