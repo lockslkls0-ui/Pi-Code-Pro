@@ -477,12 +477,11 @@ async function exporterAppSurvie() {
     document.body.appendChild(a); a.click(); document.body.removeChild(a);
 }
 const PICONES_SHOP = [
-    {id:'lockss', nom:'LOCKSS #00 (HHHYVLGRN)', prix:0, grid:[2,0,2,2,0,2, 2,0,1,1,0,2, 3,1,2,2,1,3, 3,3,2,2,3,3, 0,0,1,1,0,0, 1,0,0,0,0,1]},
-    {id:'pi_01', nom:'Pi Sym #365984', prix:0, grid:[0,1,2,2,1,0, 1,3,0,0,3,1, 2,0,3,3,0,2, 2,0,3,3,0,2, 1,3,0,0,3,1, 0,1,2,2,1,0]},
-    {id:'or_01', nom:'Phi Sym #006711', prix:2, grid:[3,0,1,1,0,3, 0,2,3,3,2,0, 1,3,2,2,3,1, 0,1,0,0,1,0, 2,3,1,1,3,2, 3,0,2,2,0,3]},
-    {id:'or_02', nom:'Phi Sym #093092', prix:5, grid:[1,2,0,0,2,1, 2,3,1,1,3,2, 0,1,3,3,1,0, 3,2,0,0,2,3, 1,0,2,2,0,1, 2,1,3,3,1,2]},
-    {id:'pi_02', nom:'Pi Sym #596687', prix:10, grid:[2,3,1,1,3,2, 3,0,2,2,0,3, 1,2,3,3,2,1, 1,2,3,3,2,1, 3,0,2,2,0,3, 2,3,1,1,3,2]},
-    {id:'omega', nom:'Sceau Omega', prix:25, grid:[3,3,0,0,3,3, 3,2,1,1,2,3, 0,1,3,3,1,0, 0,1,3,3,1,0, 3,2,1,1,2,3, 3,3,0,0,3,3]}
+    {id:'pi_01', nom:'Pi Sym #365984 (1/1)', prix:1000000, grid:[0,1,2,2,1,0, 1,3,0,0,3,1, 2,0,3,3,0,2, 2,0,3,3,0,2, 1,3,0,0,3,1, 0,1,2,2,1,0]},
+    {id:'or_01', nom:'Phi Sym #006711 (1/1)', prix:2500000, grid:[3,0,1,1,0,3, 0,2,3,3,2,0, 1,3,2,2,3,1, 0,1,0,0,1,0, 2,3,1,1,3,2, 3,0,2,2,0,3]},
+    {id:'or_02', nom:'Phi Sym #093092 (1/1)', prix:5000000, grid:[1,2,0,0,2,1, 2,3,1,1,3,2, 0,1,3,3,1,0, 3,2,0,0,2,3, 1,0,2,2,0,1, 2,1,3,3,1,2]},
+    {id:'pi_02', nom:'Pi Sym #596687 (1/1)', prix:7500000, grid:[2,3,1,1,3,2, 3,0,2,2,0,3, 1,2,3,3,2,1, 1,2,3,3,2,1, 3,0,2,2,0,3, 2,3,1,1,3,2]},
+    {id:'omega', nom:'Sceau Omega (1/1)', prix:10000000, grid:[3,3,0,0,3,3, 3,2,1,1,2,3, 0,1,3,3,1,0, 0,1,3,3,1,0, 3,2,1,1,2,3, 3,3,0,0,3,3]}
 ];
 function dessinerGrille6x6(cv, g6) {
     const ctx = cv.getContext('2d'), sz = cv.width / 6;
@@ -502,7 +501,7 @@ async function majPasseport() {
         const imL = new Image(); imL.onload = () => cv.getContext('2d').drawImage(imL,0,0,cv.width,cv.height); imL.src = 'sceaux/lockss_pro.png';
     } else if (customId && typeof SCEAUX_CERTIFIES !== 'undefined' && SCEAUX_CERTIFIES.find(x => x.id === customId)) {
         const itC = SCEAUX_CERTIFIES.find(x => x.id === customId); const imC = new Image(); imC.onload = () => cv.getContext('2d').drawImage(imC,0,0,cv.width,cv.height); imC.src = itC.img;
-    } else if (customId && PICONES_SHOP.find(x => x.id === customId)) {
+    } else if (customId && PICONES_SHOP.find(x => x.id === customId) && JSON.parse(localStorage.getItem('picode_unique_owned') || '[]').includes(customId)) {
         dessinerGrille6x6(cv, PICONES_SHOP.find(x => x.id === customId).grid);
     } else {
         const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('PICODE_SOVEREIGN_' + p + ':' + accHash));
@@ -519,7 +518,7 @@ async function majPasseport() {
     document.getElementById('statsJoueur').innerText = '🪙 ' + ptsTotal + ' pts | Codes: ' + st.gen + ' | Defis: ' + st.lvl.length + '/5' + rang;
     if ((low === 'lockss' || low === 'lockslks') && accHash) window._monBlasonData = { t: 'img', v: 'sceaux/lockss_pro.png' };
     else if (customId && typeof SCEAUX_CERTIFIES !== 'undefined' && SCEAUX_CERTIFIES.find(x => x.id === customId)) window._monBlasonData = { t: 'img', v: SCEAUX_CERTIFIES.find(x => x.id === customId).img };
-    else if (customId && PICONES_SHOP.find(x => x.id === customId)) window._monBlasonData = { t: 'grid', v: PICONES_SHOP.find(x => x.id === customId).grid };
+    else if (customId && PICONES_SHOP.find(x => x.id === customId) && JSON.parse(localStorage.getItem('picode_unique_owned') || '[]').includes(customId)) window._monBlasonData = { t: 'grid', v: PICONES_SHOP.find(x => x.id === customId).grid };
     else if (p && accHash) {
         const b2 = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('PICODE_SOVEREIGN_' + p + ':' + accHash));
         const u2 = new Uint8Array(b2), g2 = [];
@@ -651,16 +650,35 @@ function ouvrirProfil() {
     const rang = st.lvl.includes(5) ? 'MAITRE OMEGA' : (st.lvl.length ? 'Explorateur Bio-Crypto' : 'Initie');
     document.getElementById('profilDetails').innerHTML = `<b>Utilisateur :</b> ${p}<br><b>Rang :</b> ${rang}<br><b>Messages Chiffres :</b> ${st.gen}<br><b>Chasse au Tresor :</b> ${st.lvl.length}/5 niveaux`;
     const gal = document.getElementById('galeriePicones'); gal.innerHTML = '';
+    const wOrig = document.createElement('div');
+    wOrig.style.cssText = 'background:#0f172a;padding:6px;border-radius:8px;border:2px solid #22c55e;cursor:pointer;font-size:10px;display:flex;flex-direction:column;justify-content:center;align-items:center';
+    wOrig.innerHTML = '<div style="font-size:22px;margin-bottom:4px">🛡️</div><div style="color:#22c55e;font-weight:bold">Blason Authentique</div>';
+    wOrig.onclick = () => { localStorage.removeItem('picode_avatar'); majPasseport(); ouvrirProfil(); };
+    gal.appendChild(wOrig);
+
+    const myOwned = JSON.parse(localStorage.getItem('picode_unique_owned') || '[]');
+    const regWorld = window._uniquePiconesReg || JSON.parse(localStorage.getItem('picode_unique_reg_cache') || '{}');
+    const wWallet = JSON.parse(localStorage.getItem('picode_wallet_v1') || '{"pts":0}');
     PICONES_SHOP.forEach(item => {
-        if (item.id === 'lockss' && !p.toLowerCase().startsWith('lock')) return;
-        const ok = st.gen >= item.prix || item.id === 'lockss' || (item.id === 'omega' && st.lvl.includes(5));
+        const ownerInfo = regWorld[item.id];
+        const iOwn = myOwned.includes(item.id);
+        const takenByOther = ownerInfo && !iOwn;
         const wrap = document.createElement('div');
-        wrap.style.cssText = 'background:#0f172a;padding:6px;border-radius:8px;border:1px solid ' + (ok ? '#06b6d4' : '#475569') + ';cursor:pointer;font-size:10px';
+        wrap.style.cssText = 'background:#0f172a;padding:6px;border-radius:8px;border:1px solid ' + (iOwn ? '#22c55e' : (takenByOther ? '#f43f5e' : '#facc15')) + ';cursor:pointer;font-size:10px';
         const c = document.createElement('canvas'); c.width = 48; c.height = 48; dessinerGrille6x6(c, item.grid);
         wrap.appendChild(c);
-        const lbl = document.createElement('div'); lbl.innerText = ok ? item.nom : `🔒 ${item.prix} codes`; lbl.style.color = ok ? '#facc15' : '#94a3b8';
+        const lbl = document.createElement('div');
+        if (iOwn) { lbl.innerText = '✅ Acquis (Equiper)'; lbl.style.color = '#22c55e'; }
+        else if (takenByOther) { lbl.innerText = '🔒 Acquis par ' + ownerInfo.user; lbl.style.color = '#f43f5e'; }
+        else { lbl.innerText = '💎 ' + item.prix.toLocaleString('fr-FR') + ' pts'; lbl.style.color = '#facc15'; }
         wrap.appendChild(lbl);
-        wrap.onclick = () => { if (ok) { localStorage.setItem('picode_avatar', item.id); majPasseport(); ouvrirProfil(); } };
+        wrap.onclick = () => {
+            if (iOwn) { localStorage.setItem('picode_avatar', item.id); majPasseport(); ouvrirProfil(); return; }
+            if (takenByOther) { alert('🔒 Ce Pi-Icone unique (1/1) appartient deja a ' + ownerInfo.user + ' !'); return; }
+            const pTxt = item.prix.toLocaleString('fr-FR') + ' Pi-Points';
+            if ((wWallet.pts || 0) < item.prix) { alert('Il faut ' + pTxt + ' pour acquerir cette piece unique (1/1).'); return; }
+            if (confirm('Acquerir la piece unique ' + item.nom + ' pour ' + pTxt + ' ?')) acheterPiconeUnique(item);
+        };
         gal.appendChild(wrap);
     });
     const ownedEd = JSON.parse(localStorage.getItem('picode_editions') || '[]'); const isL = p.toLowerCase().startsWith('lock') && Boolean(localStorage.getItem('picode_acc_hash')); const adm = document.getElementById('adminGenCertif'); if (isL && typeof SCEAUX_CERTIFIES !== 'undefined') { adm.style.display = 'block'; adm.innerHTML = '<b>👑 Espace Createur LOCKSS :</b> Delivrer code Edition Limitee : <select id="selEdAdmin" style="padding:4px;background:#1e293b;color:#fff;border-radius:4px">' + SCEAUX_CERTIFIES.filter(x=>x.type==='limited').map(x=>`<option value="${x.id}">${x.nom}</option>`).join('') + '</select> <button type="button" onclick="genererCodeVente()" style="width:auto;display:inline;padding:4px 8px;background:#facc15;color:#0f172a;font-weight:bold;font-size:11px">Code</button><div id="outCodeVente" style="margin-top:4px;color:#38bdf8;font-family:monospace"></div>'; } else if (adm) { adm.style.display = 'none'; } if (typeof SCEAUX_CERTIFIES !== 'undefined') { SCEAUX_CERTIFIES.forEach(item => { if (item.id === 'lockss' && !isL) return; const ok = isL || (item.type === 'winner' && st.lvl.includes(5)) || (item.type === 'limited' && ownedEd.includes(item.id)); const w = document.createElement('div'); w.style.cssText = 'background:#0f172a;padding:6px;border-radius:8px;border:1px solid ' + (ok ? '#facc15' : '#475569') + ';cursor:pointer;font-size:10px'; w.innerHTML = `<img src="${item.img}" style="width:48px;height:54px;image-rendering:pixelated;border-radius:4px"><div style="color:${ok?'#facc15':'#94a3b8'}">${ok ? item.nom : (item.type==='winner'?'🏆 Vainqueur 5/5':'💎 Sur demande')}</div>`; w.onclick = () => { if (ok) { localStorage.setItem('picode_avatar', item.id); majPasseport(); ouvrirProfil(); } }; gal.appendChild(w); }); }
