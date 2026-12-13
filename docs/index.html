@@ -827,7 +827,7 @@ async function envoyerMediaCible(ev){const f=ev.target.files&&ev.target.files[0]
             r.innerText='📡 Envoi morceau '+(k+1)+'/'+tot+' ('+f.name+')...';
             const rawC={type:'MEDIA_CHUNK',from,fromId,fid,idx:k,tot,part:u.slice(k*SZ,(k+1)*SZ),nom:f.name,mime:f.type||'',tailleKo:ko};
             const e2eC=(typeof e2eEncryptObj==='function'&&peerPub)?await e2eEncryptObj(rawC,peerPub):null;
-            window._mqttClient.publish(getCanalRadar()+'/inbox/'+tId,JSON.stringify(e2eC?Object.assign({from,fromId},e2eC):rawC));
+            let cPkt=e2eC?Object.assign({from,fromId},e2eC):rawC;if(typeof signerEnveloppeInbox==='function')cPkt=await signerEnveloppeInbox(cPkt,tId);window._mqttClient.publish(getCanalRadar()+'/inbox/'+tId,JSON.stringify(cPkt));
             await new Promise(ok=>setTimeout(ok,120));
         }
         r.innerText='✅ Gros fichier ('+f.name+', '+ko+' Ko) envoye en '+tot+' morceaux !';

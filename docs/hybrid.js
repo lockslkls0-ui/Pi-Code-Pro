@@ -876,7 +876,7 @@ async function envoyerLiveCible() {
     const fromId = await getMonPubId();
     const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
     const destId = resoudreTargetPubId(window._targetPeer);
-    const pkt = {type:'PICODE', from, fromId, wavB64:b64};
+    const pkt = await signerEnveloppeInbox({type:'PICODE', from, fromId, wavB64:b64}, destId);
     const isDestOn = Boolean(window._livePeers && window._livePeers[destId] && (Date.now() - window._livePeers[destId].ts < 45000));
     if (isDestOn) {
         window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify(pkt));
