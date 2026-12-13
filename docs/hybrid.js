@@ -570,6 +570,18 @@ function ajouterMsgThread(peerId, peerName, msgObj, isIncoming) {
     sauverThreads();
     rendreInboxLive();
 }
+function resoudreTargetPubId(target) {
+    if (!target) return '';
+    const nm = (target.user || '').trim().toLowerCase();
+    if (nm && nm !== 'anonyme') {
+        const liveMatch = Object.values(window._livePeers || {}).find(u => (u.user || '').trim().toLowerCase() === nm);
+        if (liveMatch && liveMatch.pubId) return liveMatch.pubId;
+        const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
+        const seenMatch = Object.values(seen).find(u => (u.user || '').trim().toLowerCase() === nm);
+        if (seenMatch && seenMatch.pubId) return seenMatch.pubId;
+    }
+    return target.pubId;
+}
 async function envoyerLiveCible() {
     if (!window._targetPeer || !window._mqttClient || !window._mqttClient.connected || !window._lastWav) return;
     const u8 = new Uint8Array(await window._lastWav.arrayBuffer()), b64 = btoa(String.fromCharCode(...u8));
@@ -577,8 +589,8 @@ async function envoyerLiveCible() {
     const from = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
     const fromId = await getMonPubId();
     const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
-    window._mqttClient.publish(getCanalRadar() + '/inbox/' + window._targetPeer.pubId, JSON.stringify({type:'PICODE', from, fromId, wavB64:b64}));
-    ajouterMsgThread(window._targetPeer.pubId, window._targetPeer.user, {dir:'out', type:'PICODE', wavB64:b64, heure}, false);
+    window._mqttClient.publish(getCanalRadar() + '/inbox/' + resoudreTargetPubId(window._targetPeer), JSON.stringify({type:'PICODE', from, fromId, wavB64:b64}));
+    ajouterMsgThread(resoudreTargetPubId(window._targetPeer), window._targetPeer.user, {dir:'out', type:'PICODE', wavB64:b64, heure}, false);
     document.getElementById('res').innerText = '⚡ Pi-Code envoye en direct a ' + window._targetPeer.user + ' !';
 }
 async function envoyerClairCible() {
@@ -590,8 +602,8 @@ async function envoyerClairCible() {
     const from = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
     const fromId = await getMonPubId();
     const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
-    window._mqttClient.publish(getCanalRadar() + '/inbox/' + window._targetPeer.pubId, JSON.stringify({type:'TEXTE', from, fromId, texte:txt}));
-    ajouterMsgThread(window._targetPeer.pubId, window._targetPeer.user, {dir:'out', type:'TEXTE', texte:txt, heure}, false);
+    window._mqttClient.publish(getCanalRadar() + '/inbox/' + resoudreTargetPubId(window._targetPeer), JSON.stringify({type:'TEXTE', from, fromId, texte:txt}));
+    ajouterMsgThread(resoudreTargetPubId(window._targetPeer), window._targetPeer.user, {dir:'out', type:'TEXTE', texte:txt, heure}, false);
     box.value = '';
     res.innerText = '💬 Message envoye a ' + window._targetPeer.user + ' !';
 }
@@ -884,7 +896,11 @@ async function initRadarHybride() {
     if (!on) { if (window._mqttClient) { try { window._mqttClient.end(); } catch(e){} window._mqttClient = null; } majStatutReseau(); return; }
     if (typeof mqtt === 'undefined') { setTimeout(initRadarHybride, 1500); return; }
     if (window._mqttClient && window._mqttClient.connected) return;
-    const myPub = await getMonPubId(), canal = getCanalRadar(), cl = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {clientId:'picode_' + myPub + '_' + Math.floor(Math.random()*999)});
+    const brokers = ['wss://broker.emqx.io:8084/mqtt', 'wss://https://hivemq.com'];
+    window._mqttBrokerIdx = window._mqttBrokerIdx || 0;
+    const brokerUrl = brokers[window._mqttBrokerIdx % brokers.length];
+    const myPub = await getMonPubId(), canal = getCanalRadar(), cl = mqtt.connect(brokerUrl, {clientId:'picode_' + myPub + '_' + Math.floor(Math.random()*9999), connectTimeout: 4000});
+    setTimeout(() => { if (window._mqttClient === cl && !cl.connected) { try { cl.end(true); } catch(e){} window._mqttClient = null; window._mqttBrokerIdx++; initRadarHybride(); } }, 4500);
     window._mqttClient = cl;
     cl.on('connect', () => { cl.subscribe(canal + '/presence/+'); getMonPubId().then(() => { publierPresenceLive(); rendreListeJoueurs(); }); setTimeout(publierPresenceLive, 1200); const wRef = getEtatPoints().saved; if (wRef.parrainUsed && !wRef.parrainNotified) { getMonPubId().then(pid => { cl.publish(canal + '/parrain/' + wRef.parrainUsed, JSON.stringify({ fromId: pid, fromUser: (localStorage.getItem('picode_pseudo') || 'Anonyme').trim(), ts: Date.now() })); wRef.parrainNotified = true; sauverWallet(wRef); }); } cl.subscribe(canal + '/inbox/' + myPub); cl.subscribe(canal + '/parrain/' + myPub.slice(0, 6)); cl.subscribe(canal + '/sync/' + myPub); setTimeout(envoyerSyncCompte, 1800); publierPresenceLive(); majStatutReseau(); });
     cl.on('close', majStatutReseau);
