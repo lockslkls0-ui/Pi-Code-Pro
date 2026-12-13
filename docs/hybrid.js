@@ -870,6 +870,7 @@ async function envoyerClairCible() {
     const destId = resoudreTargetPubId(window._targetPeer);
     const rawPkt = {type:'TEXTE', from, fromId, texte:txt};
     const e2eWrap = await e2eEncryptObj(rawPkt, getPeerEcdhPub(destId));
+    if (!e2eWrap && !confirm('⚠️ Destinataire sans cle E2E. Envoyer en clair ?')) return;
     const pkt = e2eWrap ? Object.assign({ from, fromId }, e2eWrap) : rawPkt;
     const isDestOn = Boolean(window._livePeers && window._livePeers[destId] && (Date.now() - window._livePeers[destId].ts < 45000));
     if (isDestOn) {
@@ -1207,7 +1208,7 @@ async function initRadarHybride() {
             if (d.fromId && !isHexId(d.fromId)) return;
             if (tp.endsWith('/directory_req') && d.reqBy !== window._myPubId) { diffuserAnnuaireGlobal(); }
             else if (tp.endsWith('/directory') && d.sender !== window._myPubId) { fusionnerAnnuaireGlobal(d.list); }
-            else if (tp.includes('/presence/')) { if (d.idPubJwk && d.pSig && d.ts) { try { const vk = await crypto.subtle.importKey('jwk', d.idPubJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']); const okP = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, vk, b64uToU8(d.pSig), new TextEncoder().encode('PICODE_PRES::' + d.pubId + '::' + d.user + '::' + d.ts)); if (!okP) return; } catch(e) { return; } }
+            else if (tp.includes('/presence/')) { if (d.ts && Math.abs(Date.now() - d.ts) > 120000) return; if ((d.ecdhPub || d.verified) && (!d.idPubJwk || !d.pSig || !d.ts)) return; if (d.idPubJwk && d.pSig && d.ts) { try { const vk = await crypto.subtle.importKey('jwk', d.idPubJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']); const okP = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, vk, b64uToU8(d.pSig), new TextEncoder().encode('PICODE_PRES::' + d.pubId + '::' + d.user + '::' + d.ts)); if (!okP) return; } catch(e) { return; } }
                 if (d.user && d.user.toLowerCase() !== 'anonyme') {
                     Object.keys(window._livePeers).forEach(k => { if (k !== d.pubId && (window._livePeers[k]?.user || '').toLowerCase() === d.user.toLowerCase()) delete window._livePeers[k]; });
                 }
@@ -1247,7 +1248,7 @@ async function initRadarHybride() {
                 });
             }
             else if (tp.includes('/sync/')) { fusionnerSyncCompte(d); }
-            else if (tp.includes('/inbox/') && (d.e2e || d.wavB64 || d.texte || (d.imgUrl && String(d.imgUrl).startsWith('data:image/')))) {
+            else if (tp.includes('/inbox/') && (d.e2e || d.wavB64 || d.texte || d.type === 'MEDIA_CHUNK' || (d.imgUrl && String(d.imgUrl).startsWith('data:image/')))) {
                 (async () => {
                     if (d.e2e) {
                         const decObj = await e2eDecryptObj(d);
@@ -1255,6 +1256,18 @@ async function initRadarHybride() {
                         d = Object.assign({}, d, decObj);
                     }
                     if (getSocialLists().blocked.includes(d.fromId)) return;
+                    if (d.type === 'MEDIA_CHUNK' && d.fid && typeof d.idx === 'number' && d.tot > 0 && d.tot <= 120) {
+                        window._chunkBox = window._chunkBox || {};
+                        const key = d.fromId + '_' + d.fid;
+                        const b = window._chunkBox[key] || { parts: new Array(d.tot), got: 0, tot: d.tot };
+                        if (!b.parts[d.idx]) { b.parts[d.idx] = String(d.part || ''); b.got++; }
+                        window._chunkBox[key] = b;
+                        if (b.got < b.tot) return;
+                        delete window._chunkBox[key];
+                        const fullUrl = b.parts.join('');
+                        if (!fullUrl.startsWith('data:')) return;
+                        d = { type: 'MEDIA_FILE', from: d.from, fromId: d.fromId, fileUrl: fullUrl, nom: d.nom, mime: d.mime, tailleKo: d.tailleKo };
+                    }
                 const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
                 const item = (d.type === 'MEDIA_FILE' && d.fileUrl && String(d.fileUrl).startsWith('data:')) ? {dir:'in', type:'MEDIA_FILE', fileUrl:d.fileUrl, nom:d.nom||'fichier', mime:d.mime||'', tailleKo:d.tailleKo||0, heure} : (d.type === 'MEDIA_IMG' && d.imgUrl && String(d.imgUrl).startsWith('data:image/') ? {dir:'in', type:'MEDIA_IMG', imgUrl: d.imgUrl, nom: d.nom || 'visuel.png', heure} : (d.type === 'TEXTE' ? {dir:'in', type:'TEXTE', texte: d.texte, heure} : {dir:'in', type:'PICODE', wavB64: d.wavB64, heure}));
                 ajouterMsgThread(d.fromId, d.from, item, true); envoyerSyncCompte();
