@@ -397,7 +397,8 @@ return{ok:ok0&&ok1&&ok2&&ok3,miss:!ok0?'Noir':(!ok1?'Cyan':(!ok2?'Rose':'Or'))};
 
 // Estimation exacte de N par mesure de la largeur du coin haut-gauche + transitions de cases
 let cornerW=0;
-for(let dx=0;dx<w*0.25;dx++){const i=(Math.round(y0+2)*W+Math.round(x0+dx))*4;if((d[i]+d[i+1]+d[i+2])/3<110)cornerW++;else break;}
+const midY0=Math.round(y0+Math.max(2,h*0.012));
+for(let dx=0;dx<w*0.20;dx++){const i=(midY0*W+Math.round(x0+dx))*4;if(d[i]<130&&d[i+1]<130&&d[i+2]<130)cornerW++;else if(cornerW>0)break;}
 const estFromCorner=cornerW>=2?Math.round(w/cornerW):0;
 const mL=Math.max(2,x0-bx0),mR=Math.max(2,bx1-x1),mAvg=(mL+mR)/2;
 const estFromMargin=Math.max(8,Math.round(w/mAvg));
@@ -471,7 +472,7 @@ outCv.toBlob(b=>{window._lastPng=b;const bp=document.getElementById('btnSharePng
 stopperCamBio();await afficherMsg(msg);busy=false;return;
 }else{
 window._retryGridCount=(window._retryGridCount||0)+1;
-if(window._retryGridCount>=3){
+if(window._retryGridCount>=1){
 window._triedSides.push(lockedSide);window._retryGridCount=0;
 pctEl.innerText=`🔄 Grille ${lockedSide}x${lockedSide} non valide -> Test taille suivante...`;pctEl.style.color='#facc15';
 lockedSide=0;recorded=null;confScore=null;
