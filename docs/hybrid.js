@@ -481,9 +481,7 @@ function rendreListeJoueurs() {
     const onlineCount = ks.filter(k => mg[k].online).length;
     const totalCount = ks.length;
 
-    const onlineCount = ks.filter(k => mg[k].online).length;
-    const totalCount = ks.length;
-    let dummy = 0;
+    let ks = allKeys;
     if (window._filterAmisOnly) { ks = ks.filter(k => mg[k].isFriend); }
     if (q) {
         ks = ks.filter(k => {
@@ -502,6 +500,8 @@ function rendreListeJoueurs() {
         seenNames[nm] = true;
         return true;
     });
+    const onlineCount = ks.filter(k => mg[k].online).length;
+    const totalCount = ks.length;
     // Tri : En ligne d'abord -> Contacts -> Alphabetique
     ks.sort((a, b) => (mg[b].online ? 1 : 0) - (mg[a].online ? 1 : 0) || (mg[b].isContact ? 1 : 0) - (mg[a].isContact ? 1 : 0) || (mg[a].user || '').localeCompare(mg[b].user || ''));
 
