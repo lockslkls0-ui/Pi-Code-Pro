@@ -478,8 +478,6 @@ function rendreListeJoueurs() {
     const soc = getSocialLists();
     const allKeys = Object.keys(mg).filter(k => !soc.blocked.includes(k));
     allKeys.forEach(k => { mg[k].isFriend = soc.friends.includes(k); });
-    const onlineCount = ks.filter(k => mg[k].online).length;
-    const totalCount = ks.length;
 
     let ks = allKeys;
     if (window._filterAmisOnly) { ks = ks.filter(k => mg[k].isFriend); }
