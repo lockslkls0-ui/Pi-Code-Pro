@@ -63,7 +63,7 @@
 <div style='flex:1;font-size:13px'>
 <input type='text' id='pseudoIn' placeholder='Mode Anonyme (cliquer le blason pour compte)' readonly onclick='ouvrirProfil()' style='width:100%;padding:6px 8px;margin:0 0 4px 0;font-size:13px' onchange='majPasseport()'>
 <div id='statsJoueur' style='color:#38bdf8;font-weight:bold'>Codes: 0 | Defis: 0/5</div>
-</div></div><div class='card'><div style='position:relative;width:94%;margin:8px auto'><input type='password' id='mdp' placeholder='Mot de passe (vide si public)' style='width:100%;margin:0;padding-right:42px'><span onclick="const i=document.getElementById('mdp');i.type=i.type==='password'?'text':'password'" style='position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;font-size:16px' title='Afficher/Masquer'>👁️</span></div><div id='mdpForce' style='font-size:11px;margin:-4px auto 6px auto;color:#94a3b8'>Mode Public (aucun mot de passe)</div><script>document.getElementById('mdp').addEventListener('input',e=>{const v=e.target.value,el=document.getElementById('mdpForce');if(!v){el.innerText='Mode Public (aucun mot de passe)';el.style.color='#94a3b8';}else if(v.length<8){el.innerText='🔴 Faible (< 8 car.)';el.style.color='#f43f5e';}else if(v.length<12||!/[0-9]/.test(v)||!/[^A-Za-z0-9]/.test(v)){el.innerText='🟠 Moyen (ajoute chiffres/symboles, 12+ car.)';el.style.color='#facc15';}else{el.innerText='🟢 Fort (protection AES-256 optimale)';el.style.color='#22c55e';}});</script><button type='button' class='cam' onclick='ouvrirCam()'>1. Ouvrir Camera</button><button type='button' class='gen' id='btnSnap' style='display:none' onclick='capturerCam()'>2. Prendre la Photo & Decoder</button><div id='camBox'><video id='vid' autoplay playsinline muted></video></div><label>Importer Image Pi-Code (.png)<input type='file' accept='image/*' id='fileImg' style='display:none'></label><label class='aud'>Importer Audio Pi-Code (.wav)<input type='file' accept='audio/*' id='fileAud' style='display:none'></label><button type='button' class='mic' onclick='ecouterMic()'>Ecouter Melodie au Micro</button><div id='res'>Pret : mode hors-ligne actif</div><button type='button' style='background:#334155;color:#cbd5e1;font-size:13px;padding:8px' onclick='effacerMemoire()'>Effacer Ecran (Zero Trace)</button><button type='button' id='btnRetry' class='gen' style='display:none' onclick='relancerScan()'>Relancer le Decodage (Meme Image / Son)</button><hr style='border-color:#334155'><button type='button' id='btnGps' style='background:#ef4444;color:#fff;font-weight:bold' onclick='insererGpsSos()'>📍 Inserer ma Position GPS (SOS Satellite)</button><div id='radarPanel' style='background:#0f172a;border:1px solid #334155;border-radius:10px;padding:8px;margin:8px auto;width:94%;text-align:left'><div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:6px'><span style='font-size:12px;font-weight:bold;color:#38bdf8'>📡 Radar Live & Annuaire</span><button type='button' id='btnNotifPerm' onclick='demanderPermNotif()' style='width:auto;margin:0 4px 0 0;padding:4px 8px;font-size:11px;background:#334155;color:#facc15'>🔔 Alertes</button><button type='button' id='btnRadarToggle' onclick='basculerRadar()' style='width:auto;margin:0;padding:4px 10px;font-size:11px;background:#22c55e;color:#0f172a;font-weight:bold'>Radar : ON</button></div><input type='text' id='searchRadarIn' oninput='rendreListeJoueurs()' placeholder='🔍 Rechercher un pseudo ou #ID (ex: lockss)...' style='width:100%;box-sizing:border-box;margin:4px 0 6px 0;padding:6px 8px;font-size:11px;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:6px'><div id='listeJoueurs' style='max-height:155px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;font-size:12px'></div></div><div id='inboxPanel' style='background:#0f172a;border:1px solid #38bdf8;border-radius:10px;padding:6px 8px;margin:8px auto;width:94%;text-align:left'><button type='button' id='btnToggleInbox' onclick='basculerInbox()' style='width:100%;margin:0;padding:8px 10px;background:#1e293b;color:#38bdf8;font-weight:bold;font-size:12px;display:flex;justify-content:space-between;align-items:center;border-radius:8px'><span>📩 Boite de Reception (<span id='inboxCount'>0</span>) <span id='inboxNotif' style='display:none;background:#facc15;color:#0f172a;padding:1px 6px;border-radius:10px;font-size:10px;margin-left:4px'>NOUVEAU</span></span><span id='inboxArrow'>▼</span></button><div id='inboxDrawer' style='display:none;margin-top:8px'><div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px'><div style='background:#1e293b;border-left:3px solid #facc15;padding:4px 7px;font-size:10px;color:#cbd5e1;border-radius:4px;flex:1'>🛡️ <b>Zero Trace :</b> effacez apres lecture.</div><button type='button' onclick='viderInboxLive()' style='width:auto;margin:0;padding:5px 8px;font-size:10px;background:#f43f5e;color:#fff;font-weight:bold;flex-shrink:0'>🗑️ Tout effacer</button></div><div id='inboxLive' style='max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:6px'><span style='color:#64748b;font-size:11px'>Aucun message recu pour le moment.</span></div></div></div><div id='cibleBox' style='display:none;background:#1e1b4b;border:1px solid #8b5cf6;border-radius:8px;padding:6px 10px;margin:4px auto;width:94%;font-size:12px;color:#c4b5fd;justify-content:space-between;align-items:center'><span id='cibleNom'>🎯 Cible</span><button type='button' onclick='effacerCible()' style='width:auto;margin:0;padding:2px 8px;background:#f43f5e;color:#fff;font-size:11px'>X</button></div><textarea id='msgIn' rows='2' maxlength='500' placeholder='Message ou lien web (jusqu a 500 car.)'></textarea><button type='button' class='gen' onclick='chiffrerMobile()'>Generer Pi-Code + Son</button><canvas id='cvOut' style='display:none;margin:10px auto;max-width:100%;border-radius:8px'></canvas><button type='button' id='btnSharePng' style='display:none;background:#22c55e;color:#0f172a;font-weight:bold' onclick='partagerFichier("png")'>Partager / Sauver Image (.png)</button><button type='button' id='btnShareWav' style='display:none;background:#f43f5e;color:#fff;font-weight:bold' onclick='partagerFichier("wav")'>Partager / Sauver Audio (.wav)</button><button type='button' id='btnSendLive' style='display:none;background:#8b5cf6;color:#fff;font-weight:bold' onclick='envoyerLiveCible()'>⚡ Envoyer Directement en Live a la Cible</button><button type='button' id='btnSendClair' style='display:none;background:#0ea5e9;color:#0f172a;font-weight:bold' onclick='envoyerClairCible()'>💬 Envoyer Message Clair Direct</button><label id='btnSendMedia' style='display:none;background:#f59e0b;color:#0f172a;font-weight:bold;cursor:pointer'>📎 Envoyer Fichier (Photo, Video, PDF...)<input type='file' style='display:none' onchange='envoyerMediaCible(event)'></label><button type='button' style='background:#8b5cf6;color:#fff;font-weight:bold;font-size:14px' onclick='exporterAppSurvie()'>Exporter l App Complete (.html) via Bluetooth / USB</button></div><canvas id='cv' style='display:none'></canvas><script>const COLS = Array.of("#0f172a", "#06b6d4", "#f43f5e", "#facc15");
+</div></div><div class='card'><div style='position:relative;width:94%;margin:8px auto'><input type='password' id='mdp' placeholder='Mot de passe (vide si public)' style='width:100%;margin:0;padding-right:42px'><span onclick="const i=document.getElementById('mdp');i.type=i.type==='password'?'text':'password'" style='position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;font-size:16px' title='Afficher/Masquer'>👁️</span></div><div id='mdpForce' style='font-size:11px;margin:-4px auto 6px auto;color:#94a3b8'>Mode Public (aucun mot de passe)</div><script>document.getElementById('mdp').addEventListener('input',e=>{const v=e.target.value,el=document.getElementById('mdpForce');if(!v){el.innerText='Mode Public (aucun mot de passe)';el.style.color='#94a3b8';}else if(v.length<8){el.innerText='🔴 Faible (< 8 car.)';el.style.color='#f43f5e';}else if(v.length<12||!/[0-9]/.test(v)||!/[^A-Za-z0-9]/.test(v)){el.innerText='🟠 Moyen (ajoute chiffres/symboles, 12+ car.)';el.style.color='#facc15';}else{el.innerText='🟢 Fort (protection AES-256 optimale)';el.style.color='#22c55e';}});</script><button type='button' class='cam' onclick='ouvrirCam()'>1. Ouvrir Camera</button><button type='button' class='gen' id='btnSnap' style='display:none' onclick='capturerCam()'>2. Prendre la Photo & Decoder</button><div id='camBox'><video id='vid' autoplay playsinline muted></video><canvas id='camHud' style='position:absolute;inset:0;width:100%;height:100%;pointer-events:none'></canvas><div id='scanPct' style='position:absolute;bottom:6px;left:50%;transform:translateX(-50%);background:rgba(2,6,23,0.85);color:#22c55e;font-size:11px;font-weight:bold;padding:3px 10px;border-radius:10px;border:1px solid #22c55e;white-space:nowrap'>🎯 Visez le carre blanc...</div></div><label>Importer Image Pi-Code (.png)<input type='file' accept='image/*' id='fileImg' style='display:none'></label><label class='aud'>Importer Audio Pi-Code (.wav)<input type='file' accept='audio/*' id='fileAud' style='display:none'></label><button type='button' class='mic' onclick='ecouterMic()'>Ecouter Melodie au Micro</button><div id='res'>Pret : mode hors-ligne actif</div><button type='button' style='background:#334155;color:#cbd5e1;font-size:13px;padding:8px' onclick='effacerMemoire()'>Effacer Ecran (Zero Trace)</button><button type='button' id='btnRetry' class='gen' style='display:none' onclick='relancerScan()'>Relancer le Decodage (Meme Image / Son)</button><hr style='border-color:#334155'><button type='button' id='btnGps' style='background:#ef4444;color:#fff;font-weight:bold' onclick='insererGpsSos()'>📍 Inserer ma Position GPS (SOS Satellite)</button><div id='radarPanel' style='background:#0f172a;border:1px solid #334155;border-radius:10px;padding:8px;margin:8px auto;width:94%;text-align:left'><div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:6px'><span style='font-size:12px;font-weight:bold;color:#38bdf8'>📡 Radar Live & Annuaire</span><button type='button' id='btnNotifPerm' onclick='demanderPermNotif()' style='width:auto;margin:0 4px 0 0;padding:4px 8px;font-size:11px;background:#334155;color:#facc15'>🔔 Alertes</button><button type='button' id='btnRadarToggle' onclick='basculerRadar()' style='width:auto;margin:0;padding:4px 10px;font-size:11px;background:#22c55e;color:#0f172a;font-weight:bold'>Radar : ON</button></div><input type='text' id='searchRadarIn' oninput='rendreListeJoueurs()' placeholder='🔍 Rechercher un pseudo ou #ID (ex: lockss)...' style='width:100%;box-sizing:border-box;margin:4px 0 6px 0;padding:6px 8px;font-size:11px;background:#020617;color:#f8fafc;border:1px solid #334155;border-radius:6px'><div id='listeJoueurs' style='max-height:155px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;font-size:12px'></div></div><div id='inboxPanel' style='background:#0f172a;border:1px solid #38bdf8;border-radius:10px;padding:6px 8px;margin:8px auto;width:94%;text-align:left'><button type='button' id='btnToggleInbox' onclick='basculerInbox()' style='width:100%;margin:0;padding:8px 10px;background:#1e293b;color:#38bdf8;font-weight:bold;font-size:12px;display:flex;justify-content:space-between;align-items:center;border-radius:8px'><span>📩 Boite de Reception (<span id='inboxCount'>0</span>) <span id='inboxNotif' style='display:none;background:#facc15;color:#0f172a;padding:1px 6px;border-radius:10px;font-size:10px;margin-left:4px'>NOUVEAU</span></span><span id='inboxArrow'>▼</span></button><div id='inboxDrawer' style='display:none;margin-top:8px'><div style='display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;gap:6px'><div style='background:#1e293b;border-left:3px solid #facc15;padding:4px 7px;font-size:10px;color:#cbd5e1;border-radius:4px;flex:1'>🛡️ <b>Zero Trace :</b> effacez apres lecture.</div><button type='button' onclick='viderInboxLive()' style='width:auto;margin:0;padding:5px 8px;font-size:10px;background:#f43f5e;color:#fff;font-weight:bold;flex-shrink:0'>🗑️ Tout effacer</button></div><div id='inboxLive' style='max-height:200px;overflow-y:auto;display:flex;flex-direction:column;gap:6px'><span style='color:#64748b;font-size:11px'>Aucun message recu pour le moment.</span></div></div></div><div id='cibleBox' style='display:none;background:#1e1b4b;border:1px solid #8b5cf6;border-radius:8px;padding:6px 10px;margin:4px auto;width:94%;font-size:12px;color:#c4b5fd;justify-content:space-between;align-items:center'><span id='cibleNom'>🎯 Cible</span><button type='button' onclick='effacerCible()' style='width:auto;margin:0;padding:2px 8px;background:#f43f5e;color:#fff;font-size:11px'>X</button></div><textarea id='msgIn' rows='2' maxlength='500' placeholder='Message ou lien web (jusqu a 500 car.)'></textarea><button type='button' class='gen' onclick='chiffrerMobile()'>Generer Pi-Code + Son</button><canvas id='cvOut' style='display:none;margin:10px auto;max-width:100%;border-radius:8px'></canvas><button type='button' id='btnSharePng' style='display:none;background:#22c55e;color:#0f172a;font-weight:bold' onclick='partagerFichier("png")'>Partager / Sauver Image (.png)</button><button type='button' id='btnShareWav' style='display:none;background:#f43f5e;color:#fff;font-weight:bold' onclick='partagerFichier("wav")'>Partager / Sauver Audio (.wav)</button><button type='button' id='btnSendLive' style='display:none;background:#8b5cf6;color:#fff;font-weight:bold' onclick='envoyerLiveCible()'>⚡ Envoyer Directement en Live a la Cible</button><button type='button' id='btnSendClair' style='display:none;background:#0ea5e9;color:#0f172a;font-weight:bold' onclick='envoyerClairCible()'>💬 Envoyer Message Clair Direct</button><label id='btnSendMedia' style='display:none;background:#f59e0b;color:#0f172a;font-weight:bold;cursor:pointer'>📎 Envoyer Fichier (Photo, Video, PDF...)<input type='file' style='display:none' onchange='envoyerMediaCible(event)'></label><button type='button' style='background:#8b5cf6;color:#fff;font-weight:bold;font-size:14px' onclick='exporterAppSurvie()'>Exporter l App Complete (.html) via Bluetooth / USB</button></div><canvas id='cv' style='display:none'></canvas><script>const COLS = Array.of("#0f172a", "#06b6d4", "#f43f5e", "#facc15");
 const FREQS = Array.of(261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25);
 function modPow(b, e, m) { let r = 1n, base = BigInt(b) % BigInt(m), exp = BigInt(e), mod = BigInt(m); while (exp > 0n) { if (exp & 1n) r = (r * base) % mod; exp >>= 1n; base = (base * base) % mod; } return Number(r); }
 function bbpHex(n) {
@@ -273,14 +273,128 @@ async function chiffrerMobile() {
     ctx.drawImage(pureCv, ox, 110);
     window._lastPng = null; window._lastWav = creerWavBlob(oct); pureCv.toBlob(b => { window._lastPng = b; document.getElementById('btnSharePng').style.display = 'block'; }, 'image/png'); document.getElementById('btnShareWav').style.display = 'block'; if (window._targetPeer && window._mqttClient && window._mqttClient.connected) document.getElementById('btnSendLive').style.display = 'block'; enregistrerSucces('gen', 1); jouerNotes(oct); res.innerText = '✅ Badge Bio-PiCode (' + side + 'x' + side + ') + Double Helice + Son !';
 }
+function stopperCamBio() {
+    if (window._bioScanTimer) { clearInterval(window._bioScanTimer); window._bioScanTimer = null; }
+    const v = document.getElementById('vid');
+    if (v && v.srcObject) { v.srcObject.getTracks().forEach(t => t.stop()); v.srcObject = null; }
+    document.getElementById('camBox').style.display = 'none';
+    document.getElementById('btnSnap').style.display = 'none';
+}
 async function ouvrirCam() {
     const r = document.getElementById('res');
+    if (window._bioScanTimer) { stopperCamBio(); r.innerText = 'Camera fermee.'; return; }
     try {
-        const s = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280}}});
-        document.getElementById('vid').srcObject = s;
+        const s = await navigator.mediaDevices.getUserMedia({video:{facingMode:'environment',width:{ideal:1280},height:{ideal:1280}}});
+        const v = document.getElementById('vid');
+        v.srcObject = s;
         document.getElementById('camBox').style.display = 'block';
-        document.getElementById('btnSnap').style.display = 'block';
-        r.innerText = 'Place le carre coloré au centre du cadre jaune puis clique sur Prendre la Photo';
+        const btn = document.getElementById('btnSnap');
+        btn.style.display = 'block';
+        btn.innerText = '⏹️ Arreter le Scanner Camera';
+        btn.onclick = stopperCamBio;
+        r.innerText = '🧬 Scanner biométrique actif : approchez le Pi-Code...';
+
+        const hud = document.getElementById('camHud');
+        const pctEl = document.getElementById('scanPct');
+        const cv = document.getElementById('cv');
+        let accVotes = null, accSide = 0, lockedFrames = 0, busy = false;
+
+        window._bioScanTimer = setInterval(async () => {
+            if (busy || !v.videoWidth) return;
+            busy = true;
+            try {
+                const sz = Math.min(v.videoWidth, v.videoHeight);
+                cv.width = 480; cv.height = 480;
+                cv.getContext('2d', {willReadFrequently:true}).drawImage(v, (v.videoWidth-sz)/2, (v.videoHeight-sz)/2, sz, sz, 0, 0, 480, 480);
+                hud.width = 260; hud.height = 260;
+                const hctx = hud.getContext('2d');
+                hctx.clearRect(0, 0, 260, 260);
+
+                const d = cv.getContext('2d').getImageData(0, 0, 480, 480).data;
+                const W = 480, H = 480;
+                let bx0=W, by0=H, bx1=0, by1=0;
+                for (let y=0; y<H; y+=2) {
+                    let cnt=0, lx0=W, lx1=0;
+                    for (let x=0; x<W; x+=2) { const i=(y*W+x)*4; if(d[i]>210 && d[i+1]>210 && d[i+2]>210){ cnt++; if(x<lx0)lx0=x; if(x>lx1)lx1=x; } }
+                    if (cnt >= 45) { if(y<by0)by0=y; if(y>by1)by1=y; if(lx0<bx0)bx0=lx0; if(lx1>bx1)bx1=lx1; }
+                }
+                if (bx1-bx0 < 80 || by1-by0 < 80) {
+                    pctEl.innerText = '🔍 Recherche du cadre blanc...';
+                    pctEl.style.color = '#38bdf8'; pctEl.style.borderColor = '#38bdf8';
+                    busy = false; return;
+                }
+                let x0=bx1, y0=by1, x1=bx0, y1=by0;
+                for (let y=by0; y<=by1; y+=2) for (let x=bx0; x<=bx1; x+=2) {
+                    const i=(y*W+x)*4;
+                    if (Math.min(d[i],d[i+1],d[i+2])<205) { if(x<x0)x0=x; if(x>x1)x1=x; if(y<y0)y0=y; if(y>y1)y1=y; }
+                }
+                const w=x1-x0+1, h=y1-y0+1;
+                if (w < 50 || h < 50 || Math.abs(w - h) > w * 0.25) { busy = false; return; }
+
+                // Dessiner le viseur futuriste sur la zone detectee
+                const scH = 260 / 480;
+                hctx.strokeStyle = '#06b6d4'; hctx.lineWidth = 2;
+                hctx.strokeRect(x0*scH, y0*scH, w*scH, h*scH);
+
+                const avg3 = (cx, cy) => { let sr=0,sg=0,sb=0,n=0; for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){ const x=Math.min(W-1,Math.max(0,cx+dx)), y=Math.min(H-1,Math.max(0,cy+dy)), i=(y*W+x)*4; sr+=d[i]; sg+=d[i+1]; sb+=d[i+2]; n++; } return {r:sr/n,g:sg/n,b:sb/n}; };
+                const px = (rr, cc, s) => avg3(Math.round(x0+(cc+0.5)*w/s), Math.round(y0+(rr+0.5)*h/s));
+                const TH = [{r:15,g:23,b:42},{r:6,g:182,b:212},{r:244,g:63,b:94},{r:250,g:204,b:21}];
+                const distC = (a,b) => (a.r-b.r)**2+(a.g-b.g)**2+(a.b-b.b)**2;
+
+                const marge = Math.max(1, x0 - bx0);
+                const est = Math.max(8, Math.round(w / marge));
+                const e2 = est % 2 ? est + 1 : est;
+                const cands = [e2, e2-2, e2+2, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32].filter((v, idx, a) => v>=8 && v<=54 && a.indexOf(v)===idx);
+
+                for (const side of cands) {
+                    const ref = [px(0,0,side), px(0,side-1,side), px(side-1,0,side), px(side-1,side-1,side)];
+                    if (distC(ref[0],TH[0])>28000 || distC(ref[1],TH[1])>35000 || distC(ref[2],TH[2])>35000 || distC(ref[3],TH[3])>35000) continue;
+
+                    if (accSide !== side) { accSide = side; accVotes = Array.from({length: side*side}, () => [0,0,0,0]); lockedFrames = 0; }
+                    lockedFrames++;
+
+                    const bits = [], cw = (w*scH)/side, ch = (h*scH)/side;
+                    for (let rr=0; rr<side; rr++) for (let cc=0; cc<side; cc++) {
+                        const cellIdx = rr*side + cc;
+                        if ((rr===0&&cc===0)||(rr===0&&cc===side-1)||(rr===side-1&&cc===0)||(rr===side-1&&cc===side-1)) continue;
+                        const p = px(rr,cc,side);
+                        let best=0, minD=999999, secD=999999;
+                        for (let k=0; k<4; k++) { const dist=distC(ref[k], p); if(dist<minD){secD=minD;minD=dist;best=k;} else if(dist<secD){secD=dist;} }
+                        const conf = secD > minD * 1.35 ? 2 : 1;
+                        accVotes[cellIdx][best] += conf;
+
+                        // Vote majoritaire cumule sur toutes les trames
+                        const vArr = accVotes[cellIdx];
+                        let winK = 0; for (let k=1; k<4; k++) if (vArr[k] > vArr[winK]) winK = k;
+                        bits.push(winK);
+
+                        // Surbrillance empreinte digitale sur les cellules verrouillees
+                        if (vArr[winK] >= 2) {
+                            hctx.fillStyle = 'rgba(34, 197, 94, 0.38)';
+                            hctx.fillRect(x0*scH + cc*cw + 1, y0*scH + rr*ch + 1, cw - 2, ch - 2);
+                        }
+                    }
+
+                    const lockedCells = accVotes.filter(v => Math.max(...v) >= 2).length;
+                    const pct = Math.min(100, Math.round((lockedCells / (side*side - 4)) * 100));
+                    pctEl.innerText = `🧬 Empreinte : ${pct}% (${side}x${side} • Trame #${lockedFrames})`;
+                    pctEl.style.color = '#22c55e'; pctEl.style.borderColor = '#22c55e';
+
+                    const oct = [];
+                    for (let i=0; i+3<bits.length; i+=4) oct.push((bits[i]<<6)|(bits[i+1]<<4)|(bits[i+2]<<2)|bits[i+3]);
+                    const msg = await dec(oct, document.getElementById('mdp').value);
+                    if (msg) {
+                        pctEl.innerText = '✅ EMPREINTE VERROUILLEE A 100% !';
+                        if (navigator.vibrate) navigator.vibrate([100, 50, 150]);
+                        stopperCamBio();
+                        await afficherMsg(msg);
+                        busy = false; return;
+                    }
+                    break;
+                }
+            } catch(e) {}
+            busy = false;
+        }, 220);
     } catch(e) { r.innerText = 'Camera : ' + e.message; }
 }
 async function analyserCanvas(cv, octx) {
@@ -302,7 +416,7 @@ async function analyserCanvas(cv, octx) {
     }
     if (x1-x0 < 20 || y1-y0 < 20) { x0=0; y0=0; x1=W-1; y1=H-1; }
     const w=x1-x0+1, h=y1-y0+1;
-    const avgPx = (cx, cy) => { const x=Math.min(W-1,Math.max(0,cx)), y=Math.min(H-1,Math.max(0,cy)), i=(y*W+x)*4; return {r:d.at(i),g:d.at(i+1),b:d.at(i+2)}; };
+    const avgPx = (cx, cy) => { let sr=0,sg=0,sb=0,n=0; for(let dy=-1;dy<=1;dy++) for(let dx=-1;dx<=1;dx++){ const x=Math.min(W-1,Math.max(0,cx+dx)), y=Math.min(H-1,Math.max(0,cy+dy)), i=(y*W+x)*4; sr+=d[i]; sg+=d[i+1]; sb+=d[i+2]; n++; } return {r:sr/n,g:sg/n,b:sb/n}; };
     const px = (r, c, s) => avgPx(Math.round(x0+(c+0.5)*w/s), Math.round(y0+(r+0.5)*h/s));
     const TH = Array.of({r:15,g:23,b:42},{r:6,g:182,b:212},{r:244,g:63,b:94},{r:250,g:204,b:21});
     const distC = (a,b) => (a.r-b.r)**2+(a.g-b.g)**2+(a.b-b.b)**2;
