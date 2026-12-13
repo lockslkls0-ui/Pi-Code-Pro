@@ -188,7 +188,6 @@ async function activerCodeCertif() {
             if (targetId !== myPrefix) {
                 alert('❌ Certificat nominatif reserve au compte #' + targetId + ' (ton ID est #' + myPrefix + ').');
                 return;
-                }
             }
         }
     if (rawVal.startsWith('CESSION2-') && rawVal.includes('::')) {
@@ -225,6 +224,7 @@ async function activerCodeCertif() {
                 majPasseport(); ouvrirProfil(); if (typeof majSelecteurCession === 'function') majSelecteurCession(); if (typeof rendreGalerieEditionsLimitees === 'function') rendreGalerieEditionsLimitees(); if (typeof majSelecteurCession === 'function') majSelecteurCession();
                 if (typeof publierPresenceLive === 'function') publierPresenceLive();
                 return;
+                }
             }
         }
     }
