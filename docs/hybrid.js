@@ -1,3 +1,4 @@
+window._livePeers = window._livePeers || {};
 const SCEAUX_CERTIFIES = [
     {id:'lockss', nom:'LOCKSS PRO #00', type:'lockss', img:'sceaux/lockss_pro.png'},
     {id:'v01', nom:'Vainqueur Or #01', type:'winner', img:'sceaux/v01.png'},
@@ -896,13 +897,27 @@ async function initRadarHybride() {
     if (!on) { if (window._mqttClient) { try { window._mqttClient.end(); } catch(e){} window._mqttClient = null; } majStatutReseau(); return; }
     if (typeof mqtt === 'undefined') { setTimeout(initRadarHybride, 1500); return; }
     if (window._mqttClient && window._mqttClient.connected) return;
-    const brokers = ['wss://broker.emqx.io:8084/mqtt', 'wss://https://hivemq.com'];
-    window._mqttBrokerIdx = window._mqttBrokerIdx || 0;
-    const brokerUrl = brokers[window._mqttBrokerIdx % brokers.length];
-    const myPub = await getMonPubId(), canal = getCanalRadar(), cl = mqtt.connect(brokerUrl, {clientId:'picode_' + myPub + '_' + Math.floor(Math.random()*9999), connectTimeout: 4000});
-    setTimeout(() => { if (window._mqttClient === cl && !cl.connected) { try { cl.end(true); } catch(e){} window._mqttClient = null; window._mqttBrokerIdx++; initRadarHybride(); } }, 4500);
+    const myPub = await getMonPubId(), canal = getCanalRadar();
+    const cl = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {clientId:'picode_' + myPub + '_' + Math.floor(Math.random()*99999), keepalive: 25, reconnectPeriod: 3000});
     window._mqttClient = cl;
-    cl.on('connect', () => { cl.subscribe(canal + '/presence/+'); getMonPubId().then(() => { publierPresenceLive(); rendreListeJoueurs(); }); setTimeout(publierPresenceLive, 1200); const wRef = getEtatPoints().saved; if (wRef.parrainUsed && !wRef.parrainNotified) { getMonPubId().then(pid => { cl.publish(canal + '/parrain/' + wRef.parrainUsed, JSON.stringify({ fromId: pid, fromUser: (localStorage.getItem('picode_pseudo') || 'Anonyme').trim(), ts: Date.now() })); wRef.parrainNotified = true; sauverWallet(wRef); }); } cl.subscribe(canal + '/inbox/' + myPub); cl.subscribe(canal + '/parrain/' + myPub.slice(0, 6)); cl.subscribe(canal + '/sync/' + myPub); setTimeout(envoyerSyncCompte, 1800); publierPresenceLive(); majStatutReseau(); });
+    cl.on('connect', async () => {
+        const curPub = await getMonPubId();
+        window._myPubId = curPub;
+        cl.subscribe(canal + '/presence/+');
+        cl.subscribe(canal + '/inbox/' + curPub);
+        cl.subscribe(canal + '/parrain/' + curPub.slice(0, 6));
+        cl.subscribe(canal + '/sync/' + curPub);
+        publierPresenceLive();
+        rendreListeJoueurs();
+        majStatutReseau();
+        const wRef = getEtatPoints().saved;
+        if (wRef.parrainUsed && !wRef.parrainNotified) {
+            cl.publish(canal + '/parrain/' + wRef.parrainUsed, JSON.stringify({ fromId: curPub, fromUser: (localStorage.getItem('picode_pseudo') || 'Anonyme').trim(), ts: Date.now() }));
+            wRef.parrainNotified = true;
+            sauverWallet(wRef);
+        }
+        setTimeout(envoyerSyncCompte, 1500);
+    });
     cl.on('close', majStatutReseau);
     cl.on('offline', majStatutReseau);
     cl.on('message', (tp, mg) => {
