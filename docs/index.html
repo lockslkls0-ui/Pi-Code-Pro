@@ -274,18 +274,35 @@ async function chiffrerMobile() {
     window._lastPng = null; window._lastWav = creerWavBlob(oct); pureCv.toBlob(b => { window._lastPng = b; document.getElementById('btnSharePng').style.display = 'block'; }, 'image/png'); document.getElementById('btnShareWav').style.display = 'block'; if (window._targetPeer && window._mqttClient && window._mqttClient.connected) document.getElementById('btnSendLive').style.display = 'block'; enregistrerSucces('gen', 1); jouerNotes(oct); res.innerText = '✅ Badge Bio-PiCode (' + side + 'x' + side + ') + Double Helice + Son !';
 }
 function stopperCamBio(){if(window._bioScanTimer){clearInterval(window._bioScanTimer);window._bioScanTimer=null;}const v=document.getElementById('vid');if(v&&v.srcObject){v.srcObject.getTracks().forEach(t=>t.stop());v.srcObject=null;}document.getElementById('camBox').style.display='none';document.getElementById('btnSnap').style.display='none';if(document.getElementById('btnFlipCam'))document.getElementById('btnFlipCam').style.display='none';}
-async function basculerCamFacing(){window._camFacing=(window._camFacing==='user')?'environment':'user';stopperCamBio();await ouvrirCam();}
+async function basculerCamFacing(){
+if(window._videoDevices&&window._videoDevices.length>1){window._camIdx=((window._camIdx||0)+1)%window._videoDevices.length;}
+else{window._camFacing=(window._camFacing==='user')?'environment':'user';}
+stopperCamBio();await ouvrirCam();
+}
 async function capturerCam(){return ouvrirCam();}
 async function ouvrirCam(){
 const r=document.getElementById('res');
 if(window._bioScanTimer){stopperCamBio();r.innerText='Camera fermee.';return;}
 try{
-window._camFacing=window._camFacing||'environment';const s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:window._camFacing},width:{ideal:1920},height:{ideal:1920}}});
+let s=null;
+if(navigator.mediaDevices.enumerateDevices){
+const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+if(devs.length){
+window._videoDevices=devs;
+if(typeof window._camIdx!=='number'){
+const backI=devs.findIndex(d=>/back|rear|environment|arrière/i.test(d.label));
+window._camIdx=backI>=0?backI:(devs.length>1?devs.length-1:0);
+}
+const chosen=devs[window._camIdx%devs.length];
+if(chosen&&chosen.deviceId){try{s=await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:chosen.deviceId},width:{ideal:1280}}});}catch(e){}}
+}
+}
+if(!s){window._camFacing=window._camFacing||'environment';s=await navigator.mediaDevices.getUserMedia({video:{facingMode:window._camFacing,width:{ideal:1280}}});}
 const trk=s.getVideoTracks()[0];
 if(trk&&trk.applyConstraints){try{await trk.applyConstraints({advanced:[{focusMode:'continuous'}]});}catch(e){}}
 const v=document.getElementById('vid');v.srcObject=s;
 document.getElementById('camBox').style.display='block';
-const btn=document.getElementById('btnSnap');btn.style.display='block';btn.innerText='⏹️ Arreter';btn.onclick=stopperCamBio;if(document.getElementById('btnFlipCam')){document.getElementById('btnFlipCam').style.display='block';document.getElementById('btnFlipCam').innerText=window._camFacing==='user'?'🔄 Arriere':'🔄 Selfie';}
+const btn=document.getElementById('btnSnap');btn.style.display='block';btn.innerText='⏹️ Arreter';btn.onclick=stopperCamBio;if(document.getElementById('btnFlipCam')){document.getElementById('btnFlipCam').style.display='block';const nbC=(window._videoDevices||[]).length;document.getElementById('btnFlipCam').innerText=nbC>1?`🔄 Cam ${((window._camIdx||0)%nbC)+1}/${nbC}`:'🔄 Camera';}
 r.innerText='🧬 Etape 1/3 : Place le carre blanc au centre du viseur...';
 const hud=document.getElementById('camHud'),pctEl=document.getElementById('scanPct'),cv=document.getElementById('cv');
 let recorded=null,confScore=null,lockedSide=0,lockedRot=0,lockedFrames=0,busy=false,laserY=20,laserDir=1;
