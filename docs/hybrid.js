@@ -168,7 +168,7 @@ function importerCarteContact(ev) {
 function selectionnerCible(pubId, user) {
     window._targetPeer = { pubId, user };
     document.getElementById('cibleBox').style.display = 'flex';
-    if (document.getElementById('btnSendClair')) document.getElementById('btnSendClair').style.display = 'block';
+    if (document.getElementById('btnSendClair')) document.getElementById('btnSendClair').style.display = 'block'; if(document.getElementById('btnSendMedia')) document.getElementById('btnSendMedia').style.display = 'block';
     window._activeThread = pubId;
     if (typeof rendreInboxLive === 'function') rendreInboxLive();
     const isAnon = (user || '').toLowerCase() === 'anonyme';
@@ -975,7 +975,7 @@ function jouerCarillonBoutique(sonId) {
         osc.connect(g); g.connect(ctx.destination); osc.start(t); osc.stop(t + 0.9);
     } catch(e) {}
 }
-async function majAffichagePoints() {
+async function majAffichagePoints() { if (typeof majPasseport === 'function') majPasseport();
     const { total, saved, isOmega } = getEtatPoints();
     const el = document.getElementById('piPointsVal'); if (el) el.innerText = isOmega ? total + ' (👑)' : total;
     const inp = document.getElementById('monCodeParrain'); if (inp && !inp.value) inp.value = await getMonCodeParrain();
