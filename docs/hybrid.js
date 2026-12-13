@@ -1,3 +1,51 @@
+
+async function getEcdhKeyPair() {
+    let raw = localStorage.getItem('picode_user_ecdh_v1');
+    if (!raw) {
+        const kp = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveKey']);
+        const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+        raw = JSON.stringify(jwk);
+        localStorage.setItem('picode_user_ecdh_v1', raw);
+    }
+    const privJwk = JSON.parse(raw);
+    const pubJwk = { kty: 'EC', crv: 'P-256', x: privJwk.x, y: privJwk.y, ext: true };
+    const privKey = await crypto.subtle.importKey('jwk', privJwk, { name: 'ECDH', namedCurve: 'P-256' }, false, ['deriveKey']);
+    return { privKey, pubJwk };
+}
+async function e2eEncryptObj(obj, peerPubJwk) {
+    if (!peerPubJwk || peerPubJwk.kty !== 'EC') return null;
+    try {
+        const { privKey, pubJwk } = await getEcdhKeyPair();
+        const peerKey = await crypto.subtle.importKey('jwk', peerPubJwk, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+        const aesKey = await crypto.subtle.deriveKey({ name: 'ECDH', public: peerKey }, privKey, { name: 'AES-GCM', length: 256 }, false, ['encrypt']);
+        const iv = crypto.getRandomValues(new Uint8Array(12));
+        const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, aesKey, new TextEncoder().encode(JSON.stringify(obj))));
+        return { e2e: true, senderPub: pubJwk, iv: u8ToB64u(iv), ct: u8ToB64u(ct) };
+    } catch(e) { return null; }
+}
+async function e2eDecryptObj(env) {
+    if (!env || !env.e2e || !env.senderPub || !env.iv || !env.ct) return null;
+    try {
+        const { privKey } = await getEcdhKeyPair();
+        const senderKey = await crypto.subtle.importKey('jwk', env.senderPub, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+        const aesKey = await crypto.subtle.deriveKey({ name: 'ECDH', public: senderKey }, privKey, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+        const pt = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64uToU8(env.iv) }, aesKey, b64uToU8(env.ct));
+        return JSON.parse(new TextDecoder().decode(new Uint8Array(pt)));
+    } catch(e) { return null; }
+}
+function getPeerEcdhPub(destId) {
+    const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
+    return (window._livePeers?.[destId]?.ecdhPub) || (seen[destId]?.ecdhPub) || null;
+}
+async function verifierCertifUnique11(d) {
+    if (!d || !d.id || !d.user || !d.pubId || !d.ts || !d.pubJwk || !d.sig) return false;
+    try {
+        const pub = await crypto.subtle.importKey('jwk', d.pubJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+        const msg = new TextEncoder().encode('PICODE_UNIQUE_1_1::' + d.id + '::' + d.pubId + '::' + d.ts);
+        return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, b64uToU8(d.sig), msg);
+    } catch(e) { return false; }
+}
+
 function escHtml(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 window._threads = JSON.parse(localStorage.getItem('picode_threads_v1') || '{}');
 window._livePeers = window._livePeers || {};
@@ -594,7 +642,8 @@ async function publierPresenceLive() {
     const p = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
     const st = isAuth ? JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}') : {gen:0,lvl:[]};
     const pubId = await getMonPubId(); window._myPubId = pubId;
-    const wPres = getEtatPoints().saved; const cadreVip = isAuth ? (wPres.cadre || '') : ''; const auraVip = isAuth ? (wPres.aura || '') : ''; window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), cadre:cadreVip, aura:auraVip, blason:isAuth ? (window._monBlasonData || null) : null, certifs:getMesSceauxCertifies().slice(0, 12), ts:Date.now()}));
+    const { pubJwk: ecdhPub } = await getEcdhKeyPair();
+    const wPres = getEtatPoints().saved; const cadreVip = isAuth ? (wPres.cadre || '') : ''; const auraVip = isAuth ? (wPres.aura || '') : ''; window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), cadre:cadreVip, aura:auraVip, blason:isAuth ? (window._monBlasonData || null) : null, ecdhPub, certifs:getMesSceauxCertifies().slice(0, 12), ts:Date.now()}));
 }
 function majBtnNotif() {
     const b = document.getElementById('btnNotifPerm');
@@ -819,7 +868,9 @@ async function envoyerClairCible() {
     const fromId = await getMonPubId();
     const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
     const destId = resoudreTargetPubId(window._targetPeer);
-    const pkt = {type:'TEXTE', from, fromId, texte:txt};
+    const rawPkt = {type:'TEXTE', from, fromId, texte:txt};
+    const e2eWrap = await e2eEncryptObj(rawPkt, getPeerEcdhPub(destId));
+    const pkt = e2eWrap ? Object.assign({ from, fromId }, e2eWrap) : rawPkt;
     const isDestOn = Boolean(window._livePeers && window._livePeers[destId] && (Date.now() - window._livePeers[destId].ts < 45000));
     if (isDestOn) {
         window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify(pkt));
@@ -1163,7 +1214,7 @@ async function initRadarHybride() {
                 if (d.user && d.user.toLowerCase() !== 'anonyme' && d.pubId) {
                     try {
                         const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
-                        Object.keys(seen).forEach(k => { if (k !== d.pubId && (seen[k]?.user || '').toLowerCase() === (d.user || '').toLowerCase()) delete seen[k]; }); seen[d.pubId] = { user: d.user, pubId: d.pubId, lvl: d.lvl || 0, omega: Boolean(d.omega), blason: d.blason || (seen[d.pubId]?.blason || null), certifs: Array.isArray(d.certifs) ? d.certifs : (seen[d.pubId]?.certifs || []), aura: d.aura || '', cadre: d.cadre || '', lastSeen: Date.now() };
+                        Object.keys(seen).forEach(k => { if (k !== d.pubId && (seen[k]?.user || '').toLowerCase() === (d.user || '').toLowerCase()) delete seen[k]; }); seen[d.pubId] = { user: d.user, pubId: d.pubId, lvl: d.lvl || 0, omega: Boolean(d.omega), blason: d.blason || (seen[d.pubId]?.blason || null), certifs: Array.isArray(d.certifs) ? d.certifs : (seen[d.pubId]?.certifs || []), ecdhPub: d.ecdhPub || seen[d.pubId]?.ecdhPub || null, aura: d.aura || '', cadre: d.cadre || '', lastSeen: Date.now() };
                         localStorage.setItem('picode_seen_peers', JSON.stringify(seen));
                     } catch(e) {}
                 }
@@ -1184,18 +1235,29 @@ async function initRadarHybride() {
                 }
             }
             else if (tp.startsWith('picode/global/unique_picones/') && d && d.id) {
-                window._uniquePiconesReg = window._uniquePiconesReg || JSON.parse(localStorage.getItem('picode_unique_reg_cache') || '{}');
-                const cur = window._uniquePiconesReg[d.id];
-                if (!cur || d.ts < cur.ts) {
-                    window._uniquePiconesReg[d.id] = d;
-                    localStorage.setItem('picode_unique_reg_cache', JSON.stringify(window._uniquePiconesReg));
-                }
+                verifierCertifUnique11(d).then(ok => {
+                    if (!ok) return;
+                    window._uniquePiconesReg = window._uniquePiconesReg || JSON.parse(localStorage.getItem('picode_unique_reg_cache') || '{}');
+                    const cur = window._uniquePiconesReg[d.id];
+                    if (!cur || d.ts < cur.ts) {
+                        window._uniquePiconesReg[d.id] = d;
+                        localStorage.setItem('picode_unique_reg_cache', JSON.stringify(window._uniquePiconesReg));
+                    }
+                });
             }
             else if (tp.includes('/sync/')) { fusionnerSyncCompte(d); }
-            else if (tp.includes('/inbox/') && (d.wavB64 || d.texte || (d.imgUrl && String(d.imgUrl).startsWith('data:image/')))) { if (getSocialLists().blocked.includes(d.fromId)) return;
+            else if (tp.includes('/inbox/') && (d.e2e || d.wavB64 || d.texte || (d.imgUrl && String(d.imgUrl).startsWith('data:image/')))) {
+                (async () => {
+                    if (d.e2e) {
+                        const decObj = await e2eDecryptObj(d);
+                        if (!decObj) return;
+                        d = Object.assign({}, d, decObj);
+                    }
+                    if (getSocialLists().blocked.includes(d.fromId)) return;
                 const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
                 const item = d.type === 'MEDIA_IMG' && d.imgUrl && String(d.imgUrl).startsWith('data:image/') ? {dir:'in', type:'MEDIA_IMG', imgUrl: d.imgUrl, nom: d.nom || 'visuel.png', heure} : (d.type === 'TEXTE' ? {dir:'in', type:'TEXTE', texte: d.texte, heure} : {dir:'in', type:'PICODE', wavB64: d.wavB64, heure});
                 ajouterMsgThread(d.fromId, d.from, item, true); envoyerSyncCompte();
+                })();
             }
         } catch(e) {}
     });
