@@ -512,8 +512,7 @@ async function majPasseport() {
         }
         dessinerGrille6x6(cv, g6);
     }
-    const wData = JSON.parse(localStorage.getItem('picode_wallet_v1') || '{"pts":0}');
-    const ptsTotal = wData.pts || 0;
+    const ptsTotal = (typeof getEtatPoints === 'function') ? getEtatPoints().solde : (JSON.parse(localStorage.getItem('picode_wallet_v1') || '{"bonus":0}').bonus || 0);
     const rang = st.lvl.includes(5) ? ' [MAITRE OMEGA]' : (st.lvl.length ? ' [Explorateur]' : '');
     document.getElementById('statsJoueur').innerText = '🪙 ' + ptsTotal + ' pts | Codes: ' + st.gen + ' | Defis: ' + st.lvl.length + '/5' + rang;
     if ((low === 'lockss' || low === 'lockslks') && accHash) window._monBlasonData = { t: 'img', v: 'sceaux/lockss_pro.png' };
@@ -658,7 +657,7 @@ function ouvrirProfil() {
 
     const myOwned = JSON.parse(localStorage.getItem('picode_unique_owned') || '[]');
     const regWorld = window._uniquePiconesReg || JSON.parse(localStorage.getItem('picode_unique_reg_cache') || '{}');
-    const wWallet = JSON.parse(localStorage.getItem('picode_wallet_v1') || '{"pts":0}');
+    const wWallet = { pts: (typeof getEtatPoints === 'function') ? getEtatPoints().solde : 0 };
     PICONES_SHOP.forEach(item => {
         const ownerInfo = regWorld[item.id];
         const iOwn = myOwned.includes(item.id);
@@ -686,15 +685,11 @@ function ouvrirProfil() {
 }
 function crediterWalletDirect(gain, motif) {
     if (!gain || gain <= 0) return;
-    if (typeof ajouterPiPoints === 'function') {
-        ajouterPiPoints(gain, motif);
-    } else {
-        const w = JSON.parse(localStorage.getItem('picode_wallet_v1') || '{"pts":0,"hist":[]}');
-        w.pts = (w.pts || 0) + gain;
-        w.hist = w.hist || [];
-        w.hist.unshift({ t: Date.now(), d: motif, p: gain });
-        localStorage.setItem('picode_wallet_v1', JSON.stringify(w));
-    }
+    const w = JSON.parse(localStorage.getItem('picode_wallet_v1') || '{"bonus":0,"spent":0,"hist":[]}');
+    w.bonus = (w.bonus || 0) + gain;
+    w.hist = w.hist || [];
+    w.hist.unshift({ t: Date.now(), d: motif, p: gain });
+    localStorage.setItem('picode_wallet_v1', JSON.stringify(w));
     if (typeof majAffichagePoints === 'function') majAffichagePoints();
 }
 function enregistrerSucces(type, val) {
@@ -827,6 +822,48 @@ async function envoyerMediaCible(ev) {
         }
     };
     im.src = URL.createObjectURL(f);
+}
+
+
+async function acheterPiconeUnique(item) {
+    const regWorld = window._uniquePiconesReg || JSON.parse(localStorage.getItem('picode_unique_reg_cache') || '{}');
+    if (regWorld[item.id]) { alert('Deja acquis par ' + regWorld[item.id].user); return; }
+    const soldeActuel = (typeof getEtatPoints === 'function') ? getEtatPoints().solde : 0;
+    if (soldeActuel < item.prix) { alert('Solde insuffisant.'); return; }
+    if (!window._mqttClient || !window._mqttClient.connected) { alert('Active le Radar Live pour enregistrer ton titre de propriete unique sur le reseau et eviter tout doublon.'); return; }
+    const user = (localStorage.getItem('picode_pseudo') || 'Anonyme').trim();
+    const pubId = typeof getMonPubId === 'function' ? await getMonPubId() : 'anon';
+    const ts = Date.now();
+    const w = JSON.parse(localStorage.getItem('picode_wallet_v1') || '{"bonus":0,"spent":0,"hist":[]}');
+    w.spent = (w.spent || 0) + item.prix;
+    w.hist = w.hist || [];
+    w.hist.unshift({ t: ts, d: 'Acquisition Unique 1/1 : ' + item.nom, p: -item.prix });
+    localStorage.setItem('picode_wallet_v1', JSON.stringify(w));
+    const owned = JSON.parse(localStorage.getItem('picode_unique_owned') || '[]');
+    if (!owned.includes(item.id)) owned.push(item.id);
+    localStorage.setItem('picode_unique_owned', JSON.stringify(owned));
+    localStorage.setItem('picode_avatar', item.id);
+    const cert = { id: item.id, user, pubId, ts };
+    regWorld[item.id] = cert;
+    window._uniquePiconesReg = regWorld;
+    localStorage.setItem('picode_unique_reg_cache', JSON.stringify(regWorld));
+    window._mqttClient.publish('picode/global/unique_picones/' + item.id, JSON.stringify(cert), { retain: true, qos: 1 });
+    if (typeof majAffichagePoints === 'function') majAffichagePoints();
+    await majPasseport(); ouvrirProfil();
+    setTimeout(() => {
+        const latest = (window._uniquePiconesReg || {})[item.id];
+        if (latest && latest.pubId !== pubId && latest.ts < ts) {
+            const wRef = JSON.parse(localStorage.getItem('picode_wallet_v1') || '{"bonus":0,"spent":0}');
+            wRef.spent = Math.max(0, (wRef.spent || 0) - item.prix);
+            localStorage.setItem('picode_wallet_v1', JSON.stringify(wRef));
+            const ow2 = JSON.parse(localStorage.getItem('picode_unique_owned') || '[]').filter(x => x !== item.id);
+            localStorage.setItem('picode_unique_owned', JSON.stringify(ow2));
+            localStorage.removeItem('picode_avatar');
+            if (typeof majAffichagePoints === 'function') majAffichagePoints();
+            majPasseport();
+            alert('⚠️ Achat simultane detecte : ' + latest.user + ' a valide une fraction de seconde avant. Tes ' + item.prix.toLocaleString('fr-FR') + ' pts ont ete integralement rembourses !');
+        }
+    }, 1800);
 }
 
 </script></body></html>

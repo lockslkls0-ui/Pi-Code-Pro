@@ -1065,7 +1065,7 @@ async function initRadarHybride() {
                 }
             }
             else if (tp.includes('/sync/')) { fusionnerSyncCompte(d); }
-            else if (tp.includes('/inbox/') && (d.wavB64 || d.texte)) { if (getSocialLists().blocked.includes(d.fromId)) return;
+            else if (tp.includes('/inbox/') && (d.wavB64 || d.texte || (d.imgUrl && String(d.imgUrl).startsWith('data:image/')))) { if (getSocialLists().blocked.includes(d.fromId)) return;
                 const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
                 const item = d.type === 'TEXTE' ? {dir:'in', type:'TEXTE', texte: d.texte, heure} : {dir:'in', type:'PICODE', wavB64: d.wavB64, heure};
                 ajouterMsgThread(d.fromId, d.from, item, true); envoyerSyncCompte();
