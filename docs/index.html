@@ -529,6 +529,12 @@ async function majPasseport() {
 }
 
 const LOCKSS_SEAL = '375a94c9770f82e67b58ceb24db2be461b344cfb6b676a76a56bdc418a1cc6b8';
+async function pbkdf2CompteHex(norm, pw) {
+    const salt = new TextEncoder().encode('PICODE_ACCOUNT_V2_SALT::' + norm);
+    const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+    const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 100000, hash: 'SHA-512' }, km, 256);
+    return Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
 async function calcHashCompte(u, pw) {
     const norm = u.toLowerCase().startsWith('lockslks') ? 'lockss' : u.toLowerCase();
     const hBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(norm + '::' + pw));
@@ -620,9 +626,9 @@ async function chargerCompteFichier(ev) {
         const obj = JSON.parse(await f.text());
         const pw = prompt('Entre le mot de passe du compte ' + obj.user + ' pour le deverrouiller :') || '';
         const normU = obj.user.toLowerCase().startsWith('lockslks') ? 'lockss' : obj.user.toLowerCase();
-        const hBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normU + '::' + pw));
-        const hex = Array.from(new Uint8Array(hBuf)).map(b => b.toString(16).padStart(2,'0')).join('');
-        if (hex !== obj.hash) { alert('Mot de passe incorrect pour ce fichier compte !'); return; }
+        const hexV1 = await calcHashCompte(obj.user, pw);
+        const hexV2 = await pbkdf2CompteHex(normU, pw);
+        if (hexV1 !== obj.hash && hexV2 !== obj.hash) { alert('Mot de passe incorrect pour ce fichier compte !'); return; }
         localStorage.setItem('picode_pseudo', obj.user);
         localStorage.setItem('picode_acc_hash', obj.hash);
         if (obj.avatar) localStorage.setItem('picode_avatar', obj.avatar);
