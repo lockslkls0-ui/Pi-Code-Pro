@@ -642,8 +642,8 @@ async function publierPresenceLive() {
     const p = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
     const st = isAuth ? JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}') : {gen:0,lvl:[]};
     const pubId = await getMonPubId(); window._myPubId = pubId;
-    const { pubJwk: ecdhPub } = await getEcdhKeyPair();
-    const wPres = getEtatPoints().saved; const cadreVip = isAuth ? (wPres.cadre || '') : ''; const auraVip = isAuth ? (wPres.aura || '') : ''; window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), cadre:cadreVip, aura:auraVip, blason:isAuth ? (window._monBlasonData || null) : null, ecdhPub, certifs:getMesSceauxCertifies().slice(0, 12), ts:Date.now()}));
+    const { pubJwk: ecdhPub } = await getEcdhKeyPair(); const { privKey: idPriv, pubB64: idPubB64 } = await getCessionKeyPair(); const idPubJwk = JSON.parse(new TextDecoder().decode(b64uToU8(idPubB64))); const pTs = Date.now(); const pSig = u8ToB64u(new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, idPriv, new TextEncoder().encode('PICODE_PRES::' + pubId + '::' + p + '::' + pTs))));
+    const wPres = getEtatPoints().saved; const cadreVip = isAuth ? (wPres.cadre || '') : ''; const auraVip = isAuth ? (wPres.aura || '') : ''; window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), cadre:cadreVip, aura:auraVip, blason:isAuth ? (window._monBlasonData || null) : null, ecdhPub, idPubJwk, pSig, certifs:getMesSceauxCertifies().slice(0, 12), ts:pTs}));
 }
 function majBtnNotif() {
     const b = document.getElementById('btnNotifPerm');
@@ -804,7 +804,7 @@ function fusionnerAnnuaireGlobal(list) {
         }
     } catch(e) {}
 }
-function mettreEnFileAttente(toId, toUser, packet) {
+function mettreEnFileAttente(toId, toUser, packet) { if (JSON.stringify(packet).length > 350000) return;
     try {
         const q = JSON.parse(localStorage.getItem('picode_outbox_v1') || '[]');
         q.push({ id: Date.now() + '_' + Math.random().toString(36).slice(2, 6), toId, toUser, packet, ts: Date.now() });
@@ -1199,7 +1199,7 @@ async function initRadarHybride() {
     });
     cl.on('close', majStatutReseau);
     cl.on('offline', majStatutReseau);
-    cl.on('message', (tp, mg) => {
+    cl.on('message', async (tp, mg) => {
         try {
             const d = JSON.parse(mg.toString());
             const isHexId = v => typeof v === 'string' && /^[0-9a-f]{6,16}$/i.test(v);
@@ -1207,7 +1207,7 @@ async function initRadarHybride() {
             if (d.fromId && !isHexId(d.fromId)) return;
             if (tp.endsWith('/directory_req') && d.reqBy !== window._myPubId) { diffuserAnnuaireGlobal(); }
             else if (tp.endsWith('/directory') && d.sender !== window._myPubId) { fusionnerAnnuaireGlobal(d.list); }
-            else if (tp.includes('/presence/')) {
+            else if (tp.includes('/presence/')) { if (d.idPubJwk && d.pSig && d.ts) { try { const vk = await crypto.subtle.importKey('jwk', d.idPubJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']); const okP = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, vk, b64uToU8(d.pSig), new TextEncoder().encode('PICODE_PRES::' + d.pubId + '::' + d.user + '::' + d.ts)); if (!okP) return; } catch(e) { return; } }
                 if (d.user && d.user.toLowerCase() !== 'anonyme') {
                     Object.keys(window._livePeers).forEach(k => { if (k !== d.pubId && (window._livePeers[k]?.user || '').toLowerCase() === d.user.toLowerCase()) delete window._livePeers[k]; });
                 }
