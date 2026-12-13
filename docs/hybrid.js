@@ -1,4 +1,33 @@
 
+async function signerEnveloppeInbox(pkt, destId) {
+    try {
+        const { privKey, pubB64 } = await getCessionKeyPair();
+        const idPubJwk = JSON.parse(new TextDecoder().decode(b64uToU8(pubB64)));
+        const mTs = Date.now();
+        const core = String(pkt.ct || pkt.wavB64 || pkt.texte || pkt.imgUrl || pkt.fileUrl || '');
+        const msg = new TextEncoder().encode('PICODE_MSG::' + pkt.fromId + '::' + destId + '::' + mTs + '::' + core.slice(0, 128));
+        const mSig = u8ToB64u(new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privKey, msg)));
+        return Object.assign({}, pkt, { idPubJwk, mTs, mSig });
+    } catch(e) { return pkt; }
+}
+async function verifierEnveloppeInbox(d, myPub) {
+    const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
+    const knownJwk = seen[d.fromId]?.idPubJwk || null;
+    if (!d.idPubJwk || !d.mSig || !d.mTs) return knownJwk ? 'FORGED' : 'UNVERIFIED';
+    if (Math.abs(Date.now() - d.mTs) > 86400000) return 'FORGED';
+    if (knownJwk && (knownJwk.x !== d.idPubJwk.x || knownJwk.y !== d.idPubJwk.y)) return 'FORGED';
+    try {
+        const vk = await crypto.subtle.importKey('jwk', d.idPubJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+        const core = String(d.ct || d.wavB64 || d.texte || d.imgUrl || d.fileUrl || '');
+        const msg = new TextEncoder().encode('PICODE_MSG::' + d.fromId + '::' + myPub + '::' + d.mTs + '::' + core.slice(0, 128));
+        const ok = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, vk, b64uToU8(d.mSig), msg);
+        if (!ok) return 'FORGED';
+        if (!knownJwk && seen[d.fromId]) { seen[d.fromId].idPubJwk = d.idPubJwk; localStorage.setItem('picode_seen_peers', JSON.stringify(seen)); }
+        return 'VERIFIED';
+    } catch(e) { return 'FORGED'; }
+}
+
+
 async function getEcdhKeyPair() {
     let raw = localStorage.getItem('picode_user_ecdh_v1');
     if (!raw) {
@@ -871,7 +900,7 @@ async function envoyerClairCible() {
     const rawPkt = {type:'TEXTE', from, fromId, texte:txt};
     const e2eWrap = await e2eEncryptObj(rawPkt, getPeerEcdhPub(destId));
     if (!e2eWrap && !confirm('⚠️ Destinataire sans cle E2E. Envoyer en clair ?')) return;
-    const pkt = e2eWrap ? Object.assign({ from, fromId }, e2eWrap) : rawPkt;
+    const pkt = await signerEnveloppeInbox(e2eWrap ? Object.assign({ from, fromId }, e2eWrap) : rawPkt, destId);
     const isDestOn = Boolean(window._livePeers && window._livePeers[destId] && (Date.now() - window._livePeers[destId].ts < 45000));
     if (isDestOn) {
         window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify(pkt));
@@ -1216,7 +1245,7 @@ async function initRadarHybride() {
                 if (d.user && d.user.toLowerCase() !== 'anonyme' && d.pubId) {
                     try {
                         const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
-                        Object.keys(seen).forEach(k => { if (k !== d.pubId && (seen[k]?.user || '').toLowerCase() === (d.user || '').toLowerCase()) delete seen[k]; }); seen[d.pubId] = { user: d.user, pubId: d.pubId, lvl: d.lvl || 0, omega: Boolean(d.omega), blason: d.blason || (seen[d.pubId]?.blason || null), certifs: Array.isArray(d.certifs) ? d.certifs : (seen[d.pubId]?.certifs || []), ecdhPub: d.ecdhPub || seen[d.pubId]?.ecdhPub || null, aura: d.aura || '', cadre: d.cadre || '', lastSeen: Date.now() };
+                        Object.keys(seen).forEach(k => { if (k !== d.pubId && (seen[k]?.user || '').toLowerCase() === (d.user || '').toLowerCase()) delete seen[k]; }); seen[d.pubId] = { user: d.user, pubId: d.pubId, lvl: d.lvl || 0, omega: Boolean(d.omega), blason: d.blason || (seen[d.pubId]?.blason || null), certifs: Array.isArray(d.certifs) ? d.certifs : (seen[d.pubId]?.certifs || []), ecdhPub: d.ecdhPub || seen[d.pubId]?.ecdhPub || null, idPubJwk: d.idPubJwk || seen[d.pubId]?.idPubJwk || null, aura: d.aura || '', cadre: d.cadre || '', lastSeen: Date.now() };
                         localStorage.setItem('picode_seen_peers', JSON.stringify(seen));
                     } catch(e) {}
                 }
@@ -1250,6 +1279,7 @@ async function initRadarHybride() {
             else if (tp.includes('/sync/')) { fusionnerSyncCompte(d); }
             else if (tp.includes('/inbox/') && (d.e2e || d.wavB64 || d.texte || d.type === 'MEDIA_CHUNK' || (d.imgUrl && String(d.imgUrl).startsWith('data:image/')))) {
                 (async () => {
+                    const authSt = await verifierEnveloppeInbox(d, curPub); if (authSt === 'FORGED') return; const warnTag = authSt === 'UNVERIFIED' ? ' ⚠️ Non verifie' : '';
                     if (d.e2e) {
                         const decObj = await e2eDecryptObj(d);
                         if (!decObj) return;
@@ -1262,13 +1292,13 @@ async function initRadarHybride() {
                         const b = window._chunkBox[key] || { parts: new Array(d.tot), got: 0, tot: d.tot };
                         if (!b.parts[d.idx]) { b.parts[d.idx] = String(d.part || ''); b.got++; }
                         window._chunkBox[key] = b;
-                        if (b.got < b.tot) return;
+                        if (String(d.part || '').length > 200000) return; const nowC = Date.now(); Object.keys(window._chunkBox).forEach(k => { if (nowC - (window._chunkBox[k].ts || 0) > 120000) delete window._chunkBox[k]; }); b.ts = b.ts || nowC; if (b.got < b.tot) return;
                         delete window._chunkBox[key];
                         const fullUrl = b.parts.join('');
                         if (!fullUrl.startsWith('data:')) return;
                         d = { type: 'MEDIA_FILE', from: d.from, fromId: d.fromId, fileUrl: fullUrl, nom: d.nom, mime: d.mime, tailleKo: d.tailleKo };
                     }
-                const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+                const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) + warnTag;
                 const item = (d.type === 'MEDIA_FILE' && d.fileUrl && String(d.fileUrl).startsWith('data:')) ? {dir:'in', type:'MEDIA_FILE', fileUrl:d.fileUrl, nom:d.nom||'fichier', mime:d.mime||'', tailleKo:d.tailleKo||0, heure} : (d.type === 'MEDIA_IMG' && d.imgUrl && String(d.imgUrl).startsWith('data:image/') ? {dir:'in', type:'MEDIA_IMG', imgUrl: d.imgUrl, nom: d.nom || 'visuel.png', heure} : (d.type === 'TEXTE' ? {dir:'in', type:'TEXTE', texte: d.texte, heure} : {dir:'in', type:'PICODE', wavB64: d.wavB64, heure}));
                 ajouterMsgThread(d.fromId, d.from, item, true); envoyerSyncCompte();
                 })();
