@@ -793,6 +793,9 @@ function rendreInboxLive() {
             const isOut = m.dir === 'out';
             const align = isOut ? 'align-self:flex-end;background:#1d4ed8;border:1px solid #3b82f6;color:#fff;' : 'align-self:flex-start;background:#1e293b;border:1px solid #475569;color:#f8fafc;';
             const del = '<span onclick="supprimerMsgThread(\'' + pid + '\',' + i + ')" style="cursor:pointer;color:#fca5a5;margin-left:6px;font-weight:bold" title="Supprimer">✕</span>';
+            if (m.type === 'MEDIA_IMG' && m.imgUrl && String(m.imgUrl).startsWith('data:image/')) {
+                return '<div style="max-width:85%;' + align + 'border-radius:10px;padding:6px 9px;font-size:12px"><div>🖼️ ' + esc(m.nom || 'Image') + '</div><img src="' + esc(m.imgUrl) + '" style="max-width:100%;border-radius:8px;margin-top:4px;display:block"><div style="font-size:9px;opacity:0.75;text-align:right;margin-top:2px">' + (isOut?'Moi':'Lui') + ' • ' + m.heure + del + '</div></div>';
+            }
             if (m.type === 'TEXTE') {
                 return '<div style="max-width:85%;' + align + 'border-radius:10px;padding:6px 9px;font-size:12px;word-break:break-word"><div>' + esc(m.texte) + '</div><div style="font-size:9px;opacity:0.75;text-align:right;margin-top:2px">' + (isOut?'Moi':'Lui') + ' • ' + m.heure + del + '</div></div>';
             }
@@ -812,7 +815,7 @@ function rendreInboxLive() {
 
     box.innerHTML = ids.map(pid => {
         const th = window._threads[pid], last = th.msgs[th.msgs.length - 1];
-        const preview = last ? (last.type === 'TEXTE' ? esc(last.texte).slice(0, 34) + (last.texte.length > 34 ? '...' : '') : '🔐 Pi-Code chiffre') : '';
+        const preview = last ? (last.type === 'MEDIA_IMG' ? '🖼️ Image / Pictogramme' : (last.type === 'TEXTE' ? esc(last.texte).slice(0, 34) + (last.texte.length > 34 ? '...' : '') : '🔐 Pi-Code chiffre')) : '';
         const badge = th.unread > 0 ? '<span style="background:#facc15;color:#0f172a;padding:1px 6px;border-radius:10px;font-size:10px;font-weight:bold;margin-left:4px">' + th.unread + '</span>' : '';
         return '<div onclick="ouvrirConversation(\'' + pid + '\')" style="background:#1e293b;border:1px solid ' + (th.unread>0?'#facc15':'#334155') + ';border-radius:8px;padding:7px 9px;cursor:pointer;display:flex;justify-content:space-between;align-items:center"><div style="overflow:hidden"><div style="font-size:12px;font-weight:bold;color:#f8fafc">👤 ' + esc(th.user) + ' <small style="color:#94a3b8">#' + pid.slice(0,6) + '</small>' + badge + '</div><div style="font-size:11px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + preview + '</div></div><div style="display:flex;align-items:center;gap:6px;flex-shrink:0"><span style="font-size:10px;color:#64748b">' + (last?last.heure:'') + '</span><button type="button" onclick="supprimerConversation(\'' + pid + '\',event)" title="Supprimer la conversation" style="width:auto;margin:0;padding:3px 7px;background:#334155;color:#f43f5e;font-weight:bold;font-size:10px;border-radius:6px">✕</button></div></div>';
     }).join('');
@@ -851,10 +854,10 @@ function getEtatPoints() {
     const st = JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}');
     const isCreator = (localStorage.getItem('picode_pseudo') || '').toLowerCase().startsWith('lock') && Boolean(localStorage.getItem('picode_acc_hash'));
     const isOmega = isCreator || (Array.isArray(st.lvl) && st.lvl.includes(5));
-    const basePts = (st.gen || 0) * 10 + (st.lvl ? st.lvl.length : 0) * 100 + (isCreator ? 1000 : 0);
     const saved = JSON.parse(localStorage.getItem('picode_wallet_v1') || '{"bonus":0,"spent":0,"owned":["theme_default"],"theme":"theme_default","cadre":"","son":""}');
     if (!saved.owned) saved.owned = ['theme_default'];
-    return { total: Math.max(0, basePts + (saved.bonus || 0) - (saved.spent || 0)), saved, isOmega };
+    const total = Math.max(0, (saved.bonus || 0) + (isCreator ? 1000 : 0) - (saved.spent || 0));
+    return { total, solde: total, saved, isOmega };
 }
 function sauverWallet(w) { localStorage.setItem('picode_wallet_v1', JSON.stringify(w)); if (typeof majAffichagePoints === 'function') majAffichagePoints(); }
 async function getMonCodeParrain() {
@@ -1018,6 +1021,7 @@ async function initRadarHybride() {
         cl.subscribe(canal + '/inbox/' + curPub);
         cl.subscribe(canal + '/parrain/' + curPub.slice(0, 6));
         cl.subscribe(canal + '/sync/' + curPub);
+        cl.subscribe('picode/global/unique_picones/+');
         publierPresenceLive();
         rendreListeJoueurs();
         majStatutReseau();
@@ -1064,10 +1068,18 @@ async function initRadarHybride() {
                     document.getElementById('res').innerText = '🎉 Filleul ' + (d.fromUser || '#' + d.fromId.slice(0,6)) + ' parraine ! +200 Pi-Points !';
                 }
             }
+            else if (tp.startsWith('picode/global/unique_picones/') && d && d.id) {
+                window._uniquePiconesReg = window._uniquePiconesReg || JSON.parse(localStorage.getItem('picode_unique_reg_cache') || '{}');
+                const cur = window._uniquePiconesReg[d.id];
+                if (!cur || d.ts < cur.ts) {
+                    window._uniquePiconesReg[d.id] = d;
+                    localStorage.setItem('picode_unique_reg_cache', JSON.stringify(window._uniquePiconesReg));
+                }
+            }
             else if (tp.includes('/sync/')) { fusionnerSyncCompte(d); }
             else if (tp.includes('/inbox/') && (d.wavB64 || d.texte || (d.imgUrl && String(d.imgUrl).startsWith('data:image/')))) { if (getSocialLists().blocked.includes(d.fromId)) return;
                 const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
-                const item = d.type === 'TEXTE' ? {dir:'in', type:'TEXTE', texte: d.texte, heure} : {dir:'in', type:'PICODE', wavB64: d.wavB64, heure};
+                const item = d.type === 'MEDIA_IMG' && d.imgUrl && String(d.imgUrl).startsWith('data:image/') ? {dir:'in', type:'MEDIA_IMG', imgUrl: d.imgUrl, nom: d.nom || 'visuel.png', heure} : (d.type === 'TEXTE' ? {dir:'in', type:'TEXTE', texte: d.texte, heure} : {dir:'in', type:'PICODE', wavB64: d.wavB64, heure});
                 ajouterMsgThread(d.fromId, d.from, item, true); envoyerSyncCompte();
             }
         } catch(e) {}
