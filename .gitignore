@@ -15,3 +15,4 @@ decouvertes/
 *.pdf
 *.log
 .bbp_cache.json
+archive/

@@ -40,18 +40,62 @@ async function getMonPubId() {
     if (!pid) { pid = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2,'0')).join('').toUpperCase(); localStorage.setItem('picode_pub_id', pid); }
     return pid;
 }
-async function calcCertifCode(edId, ownerPrefix) {
+const LOCKSS_ECDSA_PUB_JWK = {"kty":"EC","crv":"P-256","x":"uk7Gg-xA56iVZexMs6acIrpSTCQBYE1T_rVo8QBH8Aw","y":"A6DEYfp_RicZA1fCm4Phn26yV5SBBVLIqO8hGZ84FP4","ext":true};
+function b64uToU8(s) {
+    const pad = s + '='.repeat((4 - (s.length % 4)) % 4);
+    const bin = atob(pad.replace(/-/g, '+').replace(/_/g, '/'));
+    return Uint8Array.from(bin, c => c.charCodeAt(0));
+}
+function u8ToB64u(u8) {
+    let bin = ''; u8.forEach(b => bin += String.fromCharCode(b));
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function calcCertifCodeLegacy(edId, ownerPrefix) {
     const cleanId = (ownerPrefix || '').trim().toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 6);
     const seed = cleanId ? (LOCKSS_SEAL + '*CERT_NOM*' + edId + '*' + cleanId) : (LOCKSS_SEAL + '*CERT*' + edId);
     const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(seed));
     const sig = Array.from(new Uint8Array(buf)).slice(0, 4).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
     return cleanId ? ('LOCKSS-' + edId.toUpperCase() + '-' + cleanId + '-' + sig) : ('LOCKSS-' + edId.toUpperCase() + '-' + sig);
 }
+async function signerCertifEcdsa(edId, ownerPrefix) {
+    const rawJwk = localStorage.getItem('picode_lockss_ecdsa_priv');
+    if (!rawJwk) return null;
+    const jwk = JSON.parse(rawJwk);
+    const key = await crypto.subtle.importKey('jwk', jwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    const cleanId = (ownerPrefix || '').trim().toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 6) || 'UNIV';
+    const msg = new TextEncoder().encode('PICODE_CERT_ECDSA::' + edId.toUpperCase() + '::' + cleanId);
+    const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, key, msg));
+    return 'LOCKSS-' + edId.toUpperCase() + '-' + cleanId + '-' + u8ToB64u(sig);
+}
+async function verifierCertifEcdsa(token, edId, myPrefix) {
+    const parts = (token || '').trim().split('-');
+    if (parts.length !== 4 || parts[0] !== 'LOCKSS' || parts[1] !== edId.toUpperCase()) return false;
+    const target = parts[2];
+    if (target !== 'UNIV' && target !== myPrefix) return false;
+    try {
+        const pub = await crypto.subtle.importKey('jwk', LOCKSS_ECDSA_PUB_JWK, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+        const msg = new TextEncoder().encode('PICODE_CERT_ECDSA::' + edId.toUpperCase() + '::' + target);
+        return await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pub, b64uToU8(parts[3]), msg);
+    } catch(e) { return false; }
+}
+function importerClePriveeLockss() {
+    const raw = prompt('Colle le contenu JSON de LOCKSS_PRIVATE_ECDSA_JWK.json :') || '';
+    try {
+        const obj = JSON.parse(raw);
+        if (obj.kty !== 'EC' || !obj.d) throw new Error();
+        localStorage.setItem('picode_lockss_ecdsa_priv', JSON.stringify(obj));
+        alert('🔑 Cle privee ECDSA P-256 enregistree sur cet appareil LOCKSS !');
+    } catch(e) { alert('❌ Cle JWK invalide.'); }
+}
 async function genererCodeVente() {
     const ed = document.getElementById('selEdAdmin').value;
     const ownerIn = document.getElementById('idAcheteurAdmin')?.value || '';
-    const code = await calcCertifCode(ed, ownerIn);
-    document.getElementById('outCodeVente').innerText = 'Certificat ' + (ownerIn.trim() ? 'nominatif (#' + ownerIn.trim().toUpperCase().slice(0,6) + ')' : 'universel') + ' : ' + code;
+    const code = await signerCertifEcdsa(ed, ownerIn);
+    if (!code) {
+        document.getElementById('outCodeVente').innerHTML = '⚠️ Cle privee ECDSA absente de ce navigateur. <button type="button" onclick="importerClePriveeLockss()" style="width:auto;display:inline;padding:3px 7px;background:#38bdf8;color:#0f172a;font-weight:bold;font-size:10px">🔑 Importer Cle</button>';
+        return;
+    }
+    document.getElementById('outCodeVente').innerText = 'Certificat ECDSA signe ' + (ownerIn.trim() ? '(#' + ownerIn.trim().toUpperCase().slice(0,6) + ')' : '(Universel)') + ' : ' + code;
 }
 
 async function calcActeCession(edId, fromPrefix, toPrefix) {
@@ -98,9 +142,10 @@ async function activerCodeCertif() {
     const val = document.getElementById('codeCertifIn').value.trim().toUpperCase();
     const myPrefix = (await getMonPubId()).slice(0, 6);
     for (const it of SCEAUX_CERTIFIES.filter(x => x.type === 'limited')) {
-        const expectedNom = await calcCertifCode(it.id, myPrefix);
-        const expectedUniv = await calcCertifCode(it.id, '');
-        if (val === expectedNom || val === expectedUniv) {
+        const okEcdsa = await verifierCertifEcdsa(val, it.id, myPrefix);
+        const expectedNom = await calcCertifCodeLegacy(it.id, myPrefix);
+        const expectedUniv = await calcCertifCodeLegacy(it.id, '');
+        if (okEcdsa || val === expectedNom || val === expectedUniv) {
             const ow = JSON.parse(localStorage.getItem('picode_editions') || '[]');
             if (!ow.includes(it.id)) ow.push(it.id);
             localStorage.setItem('picode_editions', JSON.stringify(ow));
