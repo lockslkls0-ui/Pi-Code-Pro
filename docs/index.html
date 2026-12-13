@@ -2,7 +2,41 @@
 <button type='button' style='width:auto;padding:6px 12px;background:#334155;color:#fff;font-size:13px' onclick='setLang("fr")'>FR</button>
 <button type='button' style='width:auto;padding:6px 12px;background:#334155;color:#fff;font-size:13px' onclick='setLang("en")'>EN</button>
 <button type='button' style='width:auto;padding:6px 12px;background:#334155;color:#fff;font-size:13px' onclick='setLang("es")'>ES</button>
+<button type='button' style='width:auto;padding:6px 12px;background:#facc15;color:#0f172a;font-weight:bold;font-size:13px' onclick='ouvrirGuideBienvenue()'>📘 Guide & Chasse</button>
 </div><h2>Pi-Code Studio Mobile</h2>
+<div id='modalGuide' style='display:none;position:fixed;inset:0;background:rgba(2,6,23,0.94);z-index:1000;padding:14px;overflow-y:auto'>
+<div style='background:#1e293b;border:2px solid #38bdf8;border-radius:16px;max-width:440px;margin:10px auto;padding:18px;text-align:left;color:#f8fafc;line-height:1.5;font-size:13px'>
+<h3 style='color:#facc15;margin:0 0 8px 0;text-align:center'>🔐 Bienvenue sur Pi-Code Pro</h3>
+<p style='margin:6px 0;color:#cbd5e1'><b>Pi-Code Pro</b> est un studio de communication autonome et hors-ligne. Il transforme vos messages et coordonnées GPS en une <b>matrice visuelle 4 couleurs</b> et un <b>signal acoustique (600–1800 Hz)</b> transmissibles par radio, talkie-walkie, photo ou fichier.</p>
+<div style='background:#0f172a;border-left:3px solid #22c55e;padding:8px 10px;border-radius:6px;margin:10px 0;font-size:12px'>
+<b>🛡️ Charte Éthique :</b> Cet outil est conçu pour la résilience, le secours en zone blanche, la recherche mathématique et l'entraide. <b>Merci de ne jamais l'utiliser à des fins malveillantes ou illégales.</b>
+</div>
+<h4 style='color:#38bdf8;margin:12px 0 4px 0'>🧭 Comment bien démarrer ?</h4>
+<ul style='margin:4px 0 10px 18px;padding:0;color:#e2e8f0;font-size:12px'>
+<li><b>Compte Souverain :</b> Clique sur le blason en haut pour créer ton pseudo et sauvegarder ton coffre-fort <code>.picode</code>.</li>
+<li><b>SOS & Hors-Ligne :</b> Utilise <i>📍 Position GPS</i> puis <i>Generer Pi-Code + Son</i> (aucun réseau requis).</li>
+<li><b>Radar Live :</b> Sélectionne un membre dans l'annuaire pour lui écrire en direct ou en différé.</li>
+</ul>
+<h4 style='color:#facc15;margin:12px 0 6px 0'>🧩 La Chasse au Trésor Mondiale (5 Niveaux)</h4>
+<p style='margin:4px 0 8px 0;font-size:12px;color:#cbd5e1'>Saurez-vous briser le <b>Sceau Oméga</b> ? Téléchargez ou ouvrez les défis ci-dessous, puis décodez-les dans l'application. <i>Bon courage à tous les explorateurs !</i></p>
+<div style='display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px'>
+<a href='defi_1.png' target='_blank' style='margin:0;padding:8px;font-size:12px;background:#06b6d4;color:#0f172a;text-align:center'>🖼️ Défi 1 (Public)</a>
+<a href='defi_2.png' target='_blank' style='margin:0;padding:8px;font-size:12px;background:#06b6d4;color:#0f172a;text-align:center'>🖼️ Défi 2 (Archimède)</a>
+<a href='defi_3.png' target='_blank' style='margin:0;padding:8px;font-size:12px;background:#06b6d4;color:#0f172a;text-align:center'>🖼️ Défi 3 (Physique)</a>
+<a href='defi_4.wav' download style='margin:0;padding:8px;font-size:12px;background:#f43f5e;color:#fff;text-align:center'>🔊 Défi 4 (Audio WAV)</a>
+<a href='defi_5_legende.png' target='_blank' style='margin:0;padding:8px;font-size:12px;background:#facc15;color:#0f172a;text-align:center'>👑 Défi 5 (Image)</a>
+<a href='defi_5_legende.wav' download style='margin:0;padding:8px;font-size:12px;background:#facc15;color:#0f172a;text-align:center'>👑 Défi 5 (Audio)</a>
+</div>
+<div style='background:#0f172a;border:1px solid #8b5cf6;border-radius:10px;padding:10px;margin:10px 0'>
+<div style='font-weight:bold;color:#c4b5fd;font-size:12px;margin-bottom:4px'>🛠️ Signaler un bug ou proposer une amélioration</div>
+<div style='font-size:11px;color:#94a3b8;margin-bottom:6px'>Ton retour est transmis directement et uniquement au créateur (LOCKSS).</div>
+<textarea id='feedbackTxt' rows='2' maxlength='400' placeholder='Décris un bug constaté ou une idée constructive...' style='width:100%;margin:0 0 6px 0;padding:8px;font-size:12px;background:#020617;border:1px solid #334155'></textarea>
+<button type='button' onclick='envoyerFeedbackCreateur()' style='width:100%;margin:0;padding:8px;font-size:12px;background:#8b5cf6;color:#fff;font-weight:bold'>📩 Envoyer au créateur (LOCKSS)</button>
+<div id='feedbackStatus' style='font-size:11px;color:#22c55e;margin-top:4px;text-align:center'></div>
+</div>
+<p style='font-size:11px;color:#94a3b8;text-align:center;margin:10px 0 6px 0'>🙏 <b>Remerciements :</b> Merci aux premiers testeurs, amis et curieux qui font vivre ce laboratoire indépendant depuis Nouméa.</p>
+<button type='button' style='background:#f43f5e;color:#fff;font-weight:bold;padding:10px;margin-top:6px' onclick='document.getElementById("modalGuide").style.display="none"'>Fermer le Guide</button>
+</div></div>
 <div id='modalProfil' style='display:none;position:fixed;inset:0;background:rgba(2,6,23,0.92);z-index:999;padding:16px;overflow-y:auto'>
 <div style='background:#1e293b;border:2px solid #facc15;border-radius:16px;max-width:420px;margin:10px auto;padding:16px;text-align:center'>
 <h3 style='color:#facc15;margin:0 0 8px 0'>Passeport & Compte Souverain</h3>
@@ -641,4 +675,33 @@ function setLang(l) {
     document.getElementById('res').innerText = t.ready; if (typeof majStatutReseau === 'function') majStatutReseau();
 }
 (function(){ const nl = (navigator.language||'fr').slice(0,2); if(I18N[nl]) setLang(nl); })();
+
+function ouvrirGuideBienvenue() {
+    document.getElementById('modalGuide').style.display = 'block';
+}
+async function envoyerFeedbackCreateur() {
+    const txt = (document.getElementById('feedbackTxt').value || '').trim();
+    const st = document.getElementById('feedbackStatus');
+    if (!txt) { st.style.color = '#facc15'; st.innerText = '⚠️ Écris d abord ton message ou ton avis.'; return; }
+    const from = (localStorage.getItem('picode_pseudo') || 'Visiteur').trim();
+    const fromId = typeof getMonPubId === 'function' ? await getMonPubId() : 'anon';
+    const lockssId = typeof resoudreTargetPubId === 'function' ? resoudreTargetPubId({ pubId: '59B52B', user: 'lockss' }) : '59B52B';
+    const pkt = { type: 'TEXTE', from: from + ' [AVIS/BUG]', fromId, texte: '🛠️ RETOUR UTILISATEUR : ' + txt };
+    const isOnline = Boolean(window._mqttClient && window._mqttClient.connected && window._livePeers && window._livePeers[lockssId] && (Date.now() - window._livePeers[lockssId].ts < 45000));
+    if (window._mqttClient && window._mqttClient.connected && isOnline) {
+        window._mqttClient.publish(getCanalRadar() + '/inbox/' + lockssId, JSON.stringify(pkt));
+        st.style.color = '#22c55e';
+        st.innerText = '✅ Merci ! Ton retour a été remis en direct à LOCKSS.';
+    } else if (typeof mettreEnFileAttente === 'function') {
+        mettreEnFileAttente(lockssId, 'lockss', pkt);
+        st.style.color = '#38bdf8';
+        st.innerText = '⏳ Enregistré ! Ton retour sera remis automatiquement à LOCKSS dès sa prochaine connexion.';
+    } else {
+        st.style.color = '#facc15';
+        st.innerText = '⚠️ Active le Radar Live pour transmettre ton avis.';
+        return;
+    }
+    document.getElementById('feedbackTxt').value = '';
+}
+
 </script></body></html>
