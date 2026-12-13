@@ -362,10 +362,16 @@ const ok3=distC(ref[3],TH[3])<24000&&(ref[3].r-ref[3].b)>40&&(ref[3].g-ref[3].b)
 return{ok:ok0&&ok1&&ok2&&ok3,miss:!ok0?'Noir':(!ok1?'Cyan':(!ok2?'Rose':'Or'))};
 };
 
-// Estimation exacte de la taille de grille N via la bordure blanche (1 case de large)
+// Estimation exacte de N par mesure de la largeur du coin haut-gauche + transitions de cases
+let cornerW=0;
+for(let dx=0;dx<w*0.25;dx++){const i=(Math.round(y0+2)*W+Math.round(x0+dx))*4;if((d[i]+d[i+1]+d[i+2])/3<110)cornerW++;else break;}
+const estFromCorner=cornerW>=2?Math.round(w/cornerW):0;
 const mL=Math.max(2,x0-bx0),mR=Math.max(2,bx1-x1),mAvg=(mL+mR)/2;
-const est=Math.max(8,Math.round(w/mAvg)),e2=est%2?est+1:est;
-const allS=[e2,e2-2,e2+2,16,18,20,22,24,26,28,30,32,14,12,10,8,34,36,38,40].filter((v,idx,a)=>v>=8&&v<=54&&a.indexOf(v)===idx);
+const estFromMargin=Math.max(8,Math.round(w/mAvg));
+const snapEven=v=>{let e=Math.max(8,Math.min(54,Math.round(v)));return e%2?e+1:e;};
+window._triedSides=window._triedSides||[];window._retryGridCount=window._retryGridCount||0;
+const baseList=[estFromCorner?snapEven(estFromCorner):0,estFromCorner?snapEven(estFromCorner)-2:0,estFromCorner?snapEven(estFromCorner)+2:0,snapEven(estFromMargin),34,32,36,30,28,26,24,22,20,18,16,38,40,42,44,14,12,10,8].filter((v,idx,a)=>v>=8&&v<=54&&a.indexOf(v)===idx&&!window._triedSides.includes(v));
+const allS=baseList.length?baseList:(window._triedSides=[], [34,32,36,30,28,26,24,22,20,18,16,14,12,10,8]);
 const cands=lockedSide?[lockedSide]:allS;
 
 let matched=false,missHint='';
@@ -420,10 +426,16 @@ pctEl.innerText='✅ EMPREINTE 100% DECHIFFREE !';
 if(navigator.vibrate)navigator.vibrate([100,50,150]);
 stopperCamBio();await afficherMsg(msg);busy=false;return;
 }else{
-// Si 1 ou 2 cases ont eu un reflet a 100%, libere les 15% les moins nettes pour re-capture propre
-const weak=confScore.map((sc,i)=>({sc,i})).filter(x=>x.sc<900).sort((a,b)=>a.sc-b.sc).slice(0,Math.max(2,Math.ceil(totalData*0.15)));
+window._retryGridCount=(window._retryGridCount||0)+1;
+if(window._retryGridCount>=3){
+window._triedSides.push(lockedSide);window._retryGridCount=0;
+pctEl.innerText=`🔄 Grille ${lockedSide}x${lockedSide} non valide -> Test taille suivante...`;pctEl.style.color='#facc15';
+lockedSide=0;recorded=null;confScore=null;
+}else{
+const weak=confScore.map((sc,i)=>({sc,i})).filter(x=>x.sc<900).sort((a,b)=>a.sc-b.sc).slice(0,Math.max(2,Math.ceil(totalData*0.18)));
 weak.forEach(x=>{recorded[x.i]=-1;confScore[x.i]=0;});
-pctEl.innerText='🔄 Affinage des cases avec reflet (85%)...';pctEl.style.color='#facc15';
+pctEl.innerText=`🔄 Affinage ${lockedSide}x${lockedSide} (essai ${window._retryGridCount}/3)...`;pctEl.style.color='#facc15';
+}
 }
 }
 break;}if(matched)break;}
