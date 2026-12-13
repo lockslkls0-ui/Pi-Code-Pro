@@ -59,6 +59,17 @@ async function calcActeCession(edId, fromPrefix, toPrefix) {
     const sig = Array.from(new Uint8Array(buf)).slice(0, 4).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
     return 'CESSION-' + edId.toUpperCase() + '-' + f + '-' + t + '-' + sig;
 }
+function majSelecteurCession() {
+    const sel = document.getElementById('selCessionSceau');
+    if (!sel) return;
+    const low = (localStorage.getItem('picode_pseudo') || '').trim().toLowerCase();
+    const isCreator = low.startsWith('lock') && Boolean(localStorage.getItem('picode_acc_hash'));
+    const isLockOwner = (localStorage.getItem('picode_pseudo') || '').trim().toLowerCase().startsWith('lock') && Boolean(localStorage.getItem('picode_acc_hash')); const ow = isLockOwner ? SCEAUX_CERTIFIES.filter(x => x.type === 'limited').map(x => x.id) : JSON.parse(localStorage.getItem('picode_editions') || '[]');
+    const list = isCreator ? SCEAUX_CERTIFIES.filter(x => x.type === 'limited').map(x => x.id) : ow;
+    sel.innerHTML = list.length
+        ? list.map(id => { const it = SCEAUX_CERTIFIES.find(x => x.id === id); return '<option value="' + id + '">' + (it ? it.nom : id.toUpperCase()) + '</option>'; }).join('')
+        : '<option value="">Aucun sceau cessible</option>';
+}
 async function genererActeCessionP2P() {
     const sel = document.getElementById('selCessionSceau');
     const toIn = document.getElementById('idCessionDest');
@@ -77,7 +88,7 @@ async function genererActeCessionP2P() {
     localStorage.setItem('picode_editions', JSON.stringify(ow));
     if (localStorage.getItem('picode_avatar') === edId) localStorage.removeItem('picode_avatar');
     out.innerHTML = '📜 <b>Acte de Cession genere :</b><br><input type="text" readonly value="' + acte + '" onclick="this.select()" style="width:100%;margin-top:4px;padding:4px;font-size:10px;background:#020617;color:#22c55e;border:1px solid #22c55e;border-radius:5px">';
-    if (typeof majPasseport === 'function') majPasseport();
+    if (typeof majPasseport === 'function') majPasseport(); if (typeof majSelecteurCession === 'function') majSelecteurCession();
     if (typeof publierPresenceLive === 'function') publierPresenceLive();
 }
 
@@ -96,7 +107,7 @@ async function activerCodeCertif() {
             certs[it.id] = val;
             localStorage.setItem('picode_cert_tokens', JSON.stringify(certs));
             alert('💎 Sceau Authentifie active : ' + it.nom + ' (Proprietaire #' + myPrefix + ')');
-            majPasseport(); ouvrirProfil();
+            majPasseport(); ouvrirProfil(); if (typeof majSelecteurCession === 'function') majSelecteurCession(); if (typeof rendreGalerieEditionsLimitees === 'function') rendreGalerieEditionsLimitees(); if (typeof majSelecteurCession === 'function') majSelecteurCession();
             if (typeof publierPresenceLive === 'function') publierPresenceLive();
             return;
         }
@@ -124,7 +135,7 @@ async function activerCodeCertif() {
                 prov[it.id].push('Cede par #' + fromId + ' le ' + dt);
                 localStorage.setItem('picode_provenance', JSON.stringify(prov));
                 alert('📜 Acte de Cession valide ! Tu es le nouveau proprietaire de : ' + it.nom);
-                majPasseport(); ouvrirProfil();
+                majPasseport(); ouvrirProfil(); if (typeof majSelecteurCession === 'function') majSelecteurCession(); if (typeof rendreGalerieEditionsLimitees === 'function') rendreGalerieEditionsLimitees(); if (typeof majSelecteurCession === 'function') majSelecteurCession();
                 if (typeof publierPresenceLive === 'function') publierPresenceLive();
                 return;
             }
@@ -962,9 +973,9 @@ setTimeout(() => {
 // === PHASE 3 : GALERIE DES 20 EDITIONS LIMITEES & DEFI OMEGA ===
 function equiperEditionLimitee(edId) {
     localStorage.setItem('picode_avatar', edId);
-    if (typeof majPasseport === 'function') majPasseport();
+    if (typeof majPasseport === 'function') majPasseport(); if (typeof majSelecteurCession === 'function') majSelecteurCession();
     if (typeof ouvrirProfil === 'function') ouvrirProfil();
-    rendreGalerieEditionsLimitees();
+    rendreGalerieEditionsLimitees(); if (typeof majSelecteurCession === 'function') majSelecteurCession();
 }
 async function commanderEditionLimitee(edId, edNom) {
     const myId = (await getMonPubId()).slice(0, 6);
@@ -1013,5 +1024,5 @@ setTimeout(() => {
         div.style.cssText = 'background:#0f172a;border:1px solid #facc15;border-radius:8px;padding:7px;margin:6px auto;width:95%;text-align:left';
         pBox.insertAdjacentElement('afterend', div);
     }
-    rendreGalerieEditionsLimitees();
+    rendreGalerieEditionsLimitees(); if (typeof majSelecteurCession === 'function') majSelecteurCession();
 }, 1100);
