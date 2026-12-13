@@ -221,6 +221,9 @@ function getMesSceauxCertifies() {
     if (low.startsWith('lock') || (Array.isArray(st.lvl) && st.lvl.includes(5))) {
         ['v01','v02','v03','v04','v05'].forEach(v => res.add(v));
     }
+    if (low.startsWith('lock')) {
+        SCEAUX_CERTIFIES.filter(x => x.type === 'limited').forEach(x => res.add(x.id));
+    }
     return Array.from(res);
 }
 function getSocialLists() {
@@ -361,7 +364,7 @@ function ouvrirFicheJoueur(pubId) {
             const cIds = isMe ? getMesSceauxCertifies() : (u.certifs || []);
             const items = cIds.map(id => SCEAUX_CERTIFIES.find(x => x.id === id)).filter(Boolean);
             if (!items.length) return '';
-            return '<div style="background:#020617;border:1px solid #334155;border-radius:8px;padding:6px;margin-bottom:10px;text-align:left"><div style="font-size:10px;color:#38bdf8;font-weight:bold;margin-bottom:5px">💎 Sceaux Certifies (' + items.length + ') • Authentifie LOCKSS</div><div style="display:flex;gap:6px;overflow-x:auto;padding-bottom:2px">' + items.map(it => '<div style="flex-shrink:0;text-align:center;background:#0f172a;border:1px solid #facc15;border-radius:6px;padding:4px;width:54px"><img src="' + it.img + '" style="width:36px;height:36px;image-rendering:pixelated;border-radius:4px;display:block;margin:0 auto 2px auto"><div style="font-size:8px;color:#facc15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + it.id.toUpperCase() + '</div></div>').join('') + '</div></div>';
+            return '<div style="background:#020617;border:1px solid #334155;border-radius:8px;padding:6px;margin-bottom:10px;text-align:left"><div style="font-size:10px;color:#38bdf8;font-weight:bold;margin-bottom:5px">💎 Sceaux Certifies (' + items.length + ') • Authentifie LOCKSS</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;max-height:165px;overflow-y:auto;padding-right:2px">' + items.map(it => '<div title="' + it.nom + '" style="text-align:center;background:#0f172a;border:1px solid #facc15;border-radius:6px;padding:4px"><img src="' + it.img + '" style="width:36px;height:36px;image-rendering:pixelated;border-radius:4px;display:block;margin:0 auto 2px auto"><div style="font-size:8px;color:#facc15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + it.id.toUpperCase() + '</div></div>').join('') + '</div></div>';
         })() +
         '<div style="display:flex;gap:8px">' +
         '<button type="button" onclick="document.getElementById(\'ficheJoueurModal\').style.display=\'none\';selectionnerCible(\'' + u.pubId + '\',\'' + (u.user||'').replace(/'/g,'') + '\');basculerInbox(true)" style="flex:1;margin:0;padding:8px;background:#38bdf8;color:#0f172a;font-weight:bold;border-radius:8px">💬 Ecrire</button>' +
