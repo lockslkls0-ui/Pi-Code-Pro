@@ -377,9 +377,22 @@ async function envoyerSyncCompte(isReply) {
         wallet: JSON.parse(localStorage.getItem('picode_wallet_v1') || '{}'), editions: JSON.parse(localStorage.getItem('picode_editions') || '[]'),
         threads: window._threads || {}
     };
-    window._mqttClient.publish(getCanalRadar() + '/sync/' + myPub, JSON.stringify(payload));
+    const ah = localStorage.getItem('picode_acc_hash') || '';
+    if (ah && typeof encV2 === 'function') {
+        const encOct = await encV2(new TextEncoder().encode(JSON.stringify(payload)), 'SYNC::' + ah);
+        window._mqttClient.publish(getCanalRadar() + '/sync/' + myPub, JSON.stringify({ encV2: encOct }));
+    } else {
+        window._mqttClient.publish(getCanalRadar() + '/sync/' + myPub, JSON.stringify(payload));
+    }
 }
-function fusionnerSyncCompte(data) {
+async function fusionnerSyncCompte(data) {
+    if (!data) return;
+    if (Array.isArray(data.encV2) && typeof decV2 === 'function') {
+        const ah = localStorage.getItem('picode_acc_hash') || '';
+        const clearTxt = await decV2(data.encV2, 'SYNC::' + ah);
+        if (!clearTxt) return;
+        try { data = JSON.parse(clearTxt); } catch(e) { return; }
+    }
     if (!data || data.fromInst === window._instId) return;
     try {
         if (data.seen) {
@@ -659,7 +672,17 @@ function sauverThreads(forceOverwrite) {
             }
         });
         window._threads = disk;
-        localStorage.setItem('picode_threads_v1', JSON.stringify(disk));
+        const diskSlim = JSON.parse(JSON.stringify(disk));
+        let imgCount = 0;
+        Object.keys(diskSlim).forEach(pid => {
+            (diskSlim[pid].msgs || []).slice().reverse().forEach(m => {
+                if (m.type === 'MEDIA_IMG' && m.imgUrl) {
+                    imgCount++;
+                    if (imgCount > 3) delete m.imgUrl;
+                }
+            });
+        });
+        localStorage.setItem('picode_threads_v1', JSON.stringify(diskSlim));
     } catch(e) {}
 }
 function ajouterMsgThread(peerId, peerName, msgObj, isIncoming) {
@@ -807,7 +830,6 @@ async function envoyerClairCible() {
     }
     ajouterMsgThread(destId, window._targetPeer.user, {dir:'out', type:'TEXTE', texte:txt, heure: heure + (isDestOn ? '' : ' ⏳')}, false);
     box.value = '';
-    res.innerText = '💬 Message envoye a ' + window._targetPeer.user + ' !';
 }
 function ouvrirConversation(peerId) {
     window._activeThread = peerId;

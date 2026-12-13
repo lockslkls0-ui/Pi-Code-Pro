@@ -668,7 +668,8 @@ function ouvrirProfil() {
     big.getContext('2d').imageSmoothingEnabled = false;
     big.getContext('2d').drawImage(document.getElementById('cvBlason'), 0, 0, 120, 120);
     const rang = st.lvl.includes(5) ? 'MAITRE OMEGA' : (st.lvl.length ? 'Explorateur Bio-Crypto' : 'Initie');
-    document.getElementById('profilDetails').innerHTML = `<b>Utilisateur :</b> ${p}<br><b>Rang :</b> ${rang}<br><b>Messages Chiffres :</b> ${st.gen}<br><b>Chasse au Tresor :</b> ${st.lvl.length}/5 niveaux`;
+    const escP = typeof escHtml === 'function' ? escHtml(p) : p.replace(/[<>&"']/g, '');
+    document.getElementById('profilDetails').innerHTML = `<b>Utilisateur :</b> ${escP}<br><b>Rang :</b> ${rang}<br><b>Messages Chiffres :</b> ${st.gen}<br><b>Chasse au Tresor :</b> ${st.lvl.length}/5 niveaux`;
     const gal = document.getElementById('galeriePicones'); gal.innerHTML = '';
     const wOrig = document.createElement('div');
     wOrig.style.cssText = 'background:#0f172a;padding:6px;border-radius:8px;border:2px solid #22c55e;cursor:pointer;font-size:10px;display:flex;flex-direction:column;justify-content:center;align-items:center';
