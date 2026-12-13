@@ -145,14 +145,24 @@ async function encV2(rawBytes, mdp) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const key = await deriveAesKeyV2(mdp, salt);
     const ct = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, rawBytes));
-    return [0x50, 0x49, 0x02, ...salt, ...iv, ...ct];
+    const ecc = eccEncode([...salt, ...iv, ...ct]);
+    return [0x50, 0x49, 0x03, (ecc.length >> 8) & 255, ecc.length & 255, ...ecc];
 }
 async function decV2(oct, mdp) {
     try {
-        if (!oct || oct.length < 48 || oct[0] !== 0x50 || oct[1] !== 0x49 || oct[2] !== 0x02) return null;
-        const salt = new Uint8Array(oct.slice(3, 19));
-        const iv = new Uint8Array(oct.slice(19, 31));
-        const ct = new Uint8Array(oct.slice(31));
+        if (!oct || oct.length < 48 || oct[0] !== 0x50 || oct[1] !== 0x49) return null;
+        let payload = null;
+        if (oct[2] === 0x03) {
+            const eln = (oct[3] << 8) | oct[4];
+            if (eln < 77 || eln > oct.length - 5) return null;
+            payload = eccDecode(oct.slice(5, 5 + eln));
+        } else if (oct[2] === 0x02) {
+            payload = oct.slice(3);
+        } else return null;
+        if (!payload || payload.length < 44) return null;
+        const salt = new Uint8Array(payload.slice(0, 16));
+        const iv = new Uint8Array(payload.slice(16, 28));
+        const ct = new Uint8Array(payload.slice(28));
         const key = await deriveAesKeyV2(mdp, salt);
         const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, ct);
         return new TextDecoder().decode(new Uint8Array(pt));
@@ -344,12 +354,17 @@ async function relancerScan() { if (window._lastSource === 'mic' && window._stop
         await afficherMsg(await decoderWavBuffer(window._lastAudBuf));
     }
 }
-async function decoderWavBuffer(buf) {
-    const F4 = Array.of(600, 1000, 1400, 1800), sr = buf.sampleRate, ch = buf.getChannelData(0);
+async function decoderPcmBrut(ch, sr, skipSyncSearch = false) {
+    const F4 = Array.of(600, 1000, 1400, 1800);
     const mdp = document.getElementById('mdp').value;
     let startBeep = 0;
-    for (let i = 0; i < Math.min(ch.length, sr * 3); i++) { if (Math.abs(ch.at(i)) > 0.15) { startBeep = i; break; } }
-    for (const offSec of [0.30, 0.25, 0.35, 0.40, 0.50, 0.20, 0.60]) {
+    if (!skipSyncSearch) {
+        for (let i = 0; i < Math.min(ch.length, sr * 3); i++) {
+            if (Math.abs(ch[i]) > 0.15) { startBeep = i; break; }
+        }
+    }
+    const offsets = skipSyncSearch ? [0.12, 0.08, 0.16, 0.05, 0.20] : [0.30, 0.25, 0.35, 0.40, 0.50, 0.20, 0.60];
+    for (const offSec of offsets) {
         for (const noteSec of [0.14, 0.15, 0.12, 0.16, 0.10]) {
             const pSync = startBeep + Math.floor(sr * offSec), pNote = Math.floor(sr * noteSec);
             const maxNotes = Math.min(1600, Math.floor((ch.length - pSync) / pNote));
@@ -361,18 +376,24 @@ async function decoderWavBuffer(buf) {
                 let bestN = 0, maxMag = -1;
                 for (let fIdx = 0; fIdx < 4; fIdx++) {
                     const w = 2 * Math.PI * F4.at(fIdx) / sr; let re = 0, im = 0;
-                    for (let n = 0; n < N; n++) { re += ch.at(deb + n) * Math.cos(w * n); im -= ch.at(deb + n) * Math.sin(w * n); }
+                    for (let n = 0; n < N; n++) { re += (ch[deb + n] || 0) * Math.cos(w * n); im -= (ch[deb + n] || 0) * Math.sin(w * n); }
                     if (re * re + im * im > maxMag) { maxMag = re * re + im * im; bestN = fIdx; }
                 }
                 notes.push(bestN);
             }
             const oct = new Array();
-            for (let i = 0; i + 3 < notes.length; i += 4) oct.push((notes.at(i) << 6) | (notes.at(i + 1) << 4) | (notes.at(i + 2) << 2) | notes.at(i + 3));
+            for (let i = 0; i + 3 < notes.length; i += 4) {
+                oct.push((notes.at(i) << 6) | (notes.at(i + 1) << 4) | (notes.at(i + 2) << 2) | notes.at(i + 3));
+            }
             const res = await dec(oct, mdp);
             if (res) return res;
         }
     }
     return null;
+}
+
+async function decoderWavBuffer(buf) {
+    return decoderPcmBrut(buf.getChannelData(0), buf.sampleRate, false);
 }
 async function ecouterMic() {
     const r = document.getElementById('res'), F4 = Array.of(600, 1000, 1400, 1800);
@@ -391,31 +412,39 @@ async function ecouterMic() {
                 if (hits >= 2) {
                     started = true; clearInterval(waitSync);
                     const proc = ctx.createScriptProcessor(2048, 1, 1), pcm = new Array();
+                    let maxSec = 18.0, headerParsed = false;
                     proc.onaudioprocess = async (e) => {
                         const inp = e.inputBuffer.getChannelData(0);
-                        for (let n=0; n<inp.length; n++) pcm.push(inp.at(n));
-                        const sec = (pcm.length / ctx.sampleRate).toFixed(1);
-                        r.innerText = 'Ecoute radio/micro : ' + sec + 's (clique sur Relancer pour stopper)';
+                        for (let n = 0; n < inp.length; n++) pcm.push(inp.at(n));
+                        const sr = ctx.sampleRate, curSec = pcm.length / sr;
+                        if (!headerParsed && pcm.length >= Math.floor(sr * (0.12 + 20 * 0.14))) {
+                            headerParsed = true;
+                            const pNote = Math.floor(sr * 0.14), hNotes = [];
+                            for (let i = 0; i < 20; i++) {
+                                const deb = Math.floor(sr * 0.12) + i * pNote + Math.floor(pNote * 0.15), N = Math.floor(pNote * 0.7);
+                                let bestN = 0, maxMag = -1;
+                                for (let fIdx = 0; fIdx < 4; fIdx++) {
+                                    const w = 2 * Math.PI * F4.at(fIdx) / sr; let re = 0, im = 0;
+                                    for (let n = 0; n < N; n++) { re += (pcm[deb + n] || 0) * Math.cos(w * n); im -= (pcm[deb + n] || 0) * Math.sin(w * n); }
+                                    if (re * re + im * im > maxMag) { maxMag = re * re + im * im; bestN = fIdx; }
+                                }
+                                hNotes.push(bestN);
+                            }
+                            const hOct = [];
+                            for (let i = 0; i < 20; i += 4) hOct.push((hNotes[i] << 6) | (hNotes[i + 1] << 4) | (hNotes[i + 2] << 2) | hNotes[i + 3]);
+                            if (hOct[0] === 0x50 && hOct[1] === 0x49 && hOct[2] === 0x03) {
+                                const eln = (hOct[3] << 8) | hOct[4];
+                                if (eln >= 77 && eln < 2048) maxSec = Math.min(35.0, 0.35 + (5 + eln) * 4 * 0.14);
+                            }
+                        }
+                        const pct = Math.min(100, Math.round((curSec / maxSec) * 100));
+                        r.innerText = `🎙️ Capture radio/micro : ${pct}% (${curSec.toFixed(1)}s / ${maxSec.toFixed(1)}s)`;
                         window._stopMicNow = async () => {
                             proc.disconnect(); src.disconnect(); st.getTracks().forEach(x => x.stop());
-                            const sr = ctx.sampleRate, pNote = Math.floor(sr*0.14), notes = new Array();
-                            const maxN = Math.floor((pcm.length - Math.floor(sr*0.12)) / pNote);
-                            for (let i=0; i<maxN; i++) {
-                                const deb = Math.floor(sr*0.12) + i*pNote + Math.floor(pNote*0.15), N = Math.floor(pNote*0.7);
-                                if (deb + N >= pcm.length) break;
-                                let bestN = 0, maxMag = -1;
-                                for (let fIdx=0; fIdx<4; fIdx++) {
-                                    const w = 2*Math.PI*F4.at(fIdx)/sr; let re=0, im=0;
-                                    for (let n=0; n<N; n++) { re += (pcm.at(deb+n)||0)*Math.cos(w*n); im -= (pcm.at(deb+n)||0)*Math.sin(w*n); }
-                                    if (re*re + im*im > maxMag) { maxMag = re*re + im*im; bestN = fIdx; }
-                                }
-                                notes.push(bestN);
-                            }
-                            const oct = new Array();
-                            for (let i=0; i+3<notes.length; i+=4) oct.push((notes.at(i)<<6)|(notes.at(i+1)<<4)|(notes.at(i+2)<<2)|notes.at(i+3));
-                            await afficherMsg(await dec(oct, document.getElementById('mdp').value));
+                            r.innerText = '⏳ Démodulation multi-fenêtres + ECC en cours...';
+                            await afficherMsg(await decoderPcmBrut(pcm, sr, true));
                         };
-                        if (pcm.length >= ctx.sampleRate * 18.0) window._stopMicNow();
+                        if (curSec >= maxSec) window._stopMicNow();
                     };
                     src.connect(proc); proc.connect(ctx.destination);
                 }
