@@ -551,7 +551,25 @@ function afficherPopupMsg(peerId, peerName, msgObj) {
     
 }
 
-function sauverThreads() { try { localStorage.setItem('picode_threads_v1', JSON.stringify(window._threads)); } catch(e) {} }
+function sauverThreads() {
+    try {
+        const disk = JSON.parse(localStorage.getItem('picode_threads_v1') || '{}');
+        const mem = window._threads || {};
+        Object.keys(mem).forEach(pid => {
+            if (!disk[pid]) disk[pid] = mem[pid];
+            else {
+                disk[pid].user = mem[pid].user || disk[pid].user;
+                const sigs = new Set((disk[pid].msgs || []).map(m => m.heure + '|' + m.dir + '|' + (m.texte || 'PICODE')));
+                (mem[pid].msgs || []).forEach(m => {
+                    const sig = m.heure + '|' + m.dir + '|' + (m.texte || 'PICODE');
+                    if (!sigs.has(sig)) disk[pid].msgs.push(m);
+                });
+            }
+        });
+        window._threads = disk;
+        localStorage.setItem('picode_threads_v1', JSON.stringify(disk));
+    } catch(e) {}
+}
 function ajouterMsgThread(peerId, peerName, msgObj, isIncoming) {
     if (!peerId) peerId = 'inconnu_' + (peerName || 'user');
     if (!window._threads[peerId]) window._threads[peerId] = { user: peerName || 'Contact', unread: 0, msgs: [] };
@@ -1080,3 +1098,14 @@ setTimeout(() => {
         pDetails.insertAdjacentElement('afterend', btn);
     }
 }, 900);
+
+async function activerAntiVeilleMobile() {
+    try {
+        if ('wakeLock' in navigator && localStorage.getItem('picode_radar') !== 'off' && !window._wakeLock) {
+            window._wakeLock = await navigator.wakeLock.request('screen');
+            window._wakeLock.addEventListener('release', () => { window._wakeLock = null; });
+        }
+    } catch(e) {}
+}
+document.addEventListener('click', activerAntiVeilleMobile, { once: false });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') activerAntiVeilleMobile(); });
