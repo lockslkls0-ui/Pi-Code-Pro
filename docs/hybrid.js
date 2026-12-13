@@ -545,7 +545,7 @@ function afficherPopupMsg(peerId, peerName, msgObj) {
         document.body.appendChild(pop);
     }
     const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
-    const apercu = msgObj.type === 'TEXTE' ? esc(msgObj.texte).slice(0, 32) + (msgObj.texte.length > 32 ? '...' : '') : '🔐 Pi-Code chiffre recu';
+    const apercu = msgObj.type === 'MEDIA_IMG' ? '🖼️ Image / Pictogramme recu' : (msgObj.type === 'TEXTE' ? esc(msgObj.texte).slice(0, 32) + (msgObj.texte.length > 32 ? '...' : '') : '🔐 Pi-Code chiffre recu');
     pop.innerHTML = '<span>🔔 <b>' + esc(peerName || 'Contact') + '</b> : ' + apercu + '</span>' +
         '<button type="button" onclick="basculerInbox(true);ouvrirConversation(\'' + peerId + '\');document.getElementById(\'picodeToastPopup\').style.display=\'none\'" style="width:auto;margin:0;padding:4px 10px;background:#facc15;color:#0f172a;font-weight:bold;border-radius:8px;font-size:11px">Ouvrir</button>';
     pop.style.display = 'flex';

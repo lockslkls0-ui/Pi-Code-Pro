@@ -600,6 +600,7 @@ async function sauverCompteFichier() {
         contacts: JSON.parse(localStorage.getItem('picode_contacts') || '{}'),
         wallet: JSON.parse(localStorage.getItem('picode_wallet_v1') || '{}'),
         editions: JSON.parse(localStorage.getItem('picode_editions') || '[]'),
+        uniqueOwned: JSON.parse(localStorage.getItem('picode_unique_owned') || '[]'),
         certTokens: JSON.parse(localStorage.getItem('picode_cert_tokens') || '{}'),
         provenance: JSON.parse(localStorage.getItem('picode_provenance') || '{}')
     });
@@ -626,6 +627,7 @@ async function chargerCompteFichier(ev) {
         if (obj.contacts) localStorage.setItem('picode_contacts', JSON.stringify(obj.contacts));
         if (obj.wallet) localStorage.setItem('picode_wallet_v1', JSON.stringify(obj.wallet));
         if (obj.editions) localStorage.setItem('picode_editions', JSON.stringify(obj.editions));
+        if (obj.uniqueOwned) localStorage.setItem('picode_unique_owned', JSON.stringify(obj.uniqueOwned));
         if (obj.certTokens) localStorage.setItem('picode_cert_tokens', JSON.stringify(obj.certTokens));
         if (obj.provenance) localStorage.setItem('picode_provenance', JSON.stringify(obj.provenance));
         document.getElementById('pseudoIn').value = obj.user + ' [Verifie]';
