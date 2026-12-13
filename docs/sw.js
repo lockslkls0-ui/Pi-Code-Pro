@@ -1,4 +1,4 @@
-const C = "picode-v1797169640";
+const C = "picode-v1797169766";
 const ASSETS = ['./', './index.html', './mqtt.min.js', './hybrid.js', './qrcode.min.js', './manifest.json', './sceaux/ed06.png', './sceaux/ed07.png', './sceaux/ed08.png', './sceaux/ed09.png', './sceaux/ed10.png', './sceaux/ed11.png', './sceaux/ed12.png', './sceaux/ed13.png', './sceaux/ed14.png', './sceaux/ed15.png', './sceaux/gen01.png', './sceaux/gen02.png', './sceaux/gen03.png', './sceaux/gen04.png', './sceaux/lag01.png', './sceaux/lag02.png', './sceaux/lag03.png', './sceaux/lockss_pro.png', './sceaux/phi01.png', './sceaux/phi02.png', './sceaux/phi03.png', './sceaux/v01.png', './sceaux/v02.png', './sceaux/v03.png', './sceaux/v04.png', './sceaux/v05.png'];
 
 self.addEventListener("install", e => {
