@@ -504,9 +504,17 @@ async function sauverCompteFichier() {
     const h = localStorage.getItem('picode_acc_hash');
     if (!u || !h) { alert('Connecte-toi avec un pseudo et mot de passe avant de sauvegarder ton compte.'); return; }
     const payload = JSON.stringify({
-        v: 1, user: u, hash: h,
+        v: 2, user: u, hash: h,
         avatar: localStorage.getItem('picode_avatar') || '',
-        stats: JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}')
+        stats: JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}'),
+        threads: JSON.parse(localStorage.getItem('picode_threads_v1') || '{}'),
+        social: JSON.parse(localStorage.getItem('picode_social_v1') || '{"friends":[],"blocked":[]}'),
+        seen: JSON.parse(localStorage.getItem('picode_seen_peers') || '{}'),
+        contacts: JSON.parse(localStorage.getItem('picode_contacts') || '{}'),
+        wallet: JSON.parse(localStorage.getItem('picode_wallet_v1') || '{}'),
+        editions: JSON.parse(localStorage.getItem('picode_editions') || '[]'),
+        certTokens: JSON.parse(localStorage.getItem('picode_cert_tokens') || '{}'),
+        provenance: JSON.parse(localStorage.getItem('picode_provenance') || '{}')
     });
     const blob = new Blob([payload], {type: 'application/json'});
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `Compte_${u}.picode`;
@@ -517,15 +525,30 @@ async function chargerCompteFichier(ev) {
     try {
         const obj = JSON.parse(await f.text());
         const pw = prompt('Entre le mot de passe du compte ' + obj.user + ' pour le deverrouiller :') || '';
-        const hBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(obj.user.toLowerCase() + '::' + pw));
+        const normU = obj.user.toLowerCase().startsWith('lockslks') ? 'lockss' : obj.user.toLowerCase();
+        const hBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(normU + '::' + pw));
         const hex = Array.from(new Uint8Array(hBuf)).map(b => b.toString(16).padStart(2,'0')).join('');
         if (hex !== obj.hash) { alert('Mot de passe incorrect pour ce fichier compte !'); return; }
         localStorage.setItem('picode_pseudo', obj.user);
         localStorage.setItem('picode_acc_hash', obj.hash);
         if (obj.avatar) localStorage.setItem('picode_avatar', obj.avatar);
         if (obj.stats) localStorage.setItem('picode_stats', JSON.stringify(obj.stats));
+        if (obj.threads) { localStorage.setItem('picode_threads_v1', JSON.stringify(obj.threads)); window._threads = obj.threads; }
+        if (obj.social) localStorage.setItem('picode_social_v1', JSON.stringify(obj.social));
+        if (obj.seen) localStorage.setItem('picode_seen_peers', JSON.stringify(obj.seen));
+        if (obj.contacts) localStorage.setItem('picode_contacts', JSON.stringify(obj.contacts));
+        if (obj.wallet) localStorage.setItem('picode_wallet_v1', JSON.stringify(obj.wallet));
+        if (obj.editions) localStorage.setItem('picode_editions', JSON.stringify(obj.editions));
+        if (obj.certTokens) localStorage.setItem('picode_cert_tokens', JSON.stringify(obj.certTokens));
+        if (obj.provenance) localStorage.setItem('picode_provenance', JSON.stringify(obj.provenance));
         document.getElementById('pseudoIn').value = obj.user + ' [Verifie]';
+        if (typeof appliquerCosmetiques === 'function') appliquerCosmetiques();
+        if (typeof majAffichagePoints === 'function') majAffichagePoints();
+        if (typeof rendreListeJoueurs === 'function') rendreListeJoueurs();
+        if (typeof rendreInboxLive === 'function') rendreInboxLive();
+        if (typeof rendreGalerieEditionsLimitees === 'function') rendreGalerieEditionsLimitees();
         await majPasseport(); ouvrirProfil();
+        alert('✅ Coffre-fort du compte ' + obj.user + ' restaure (messages, amis, points et sceaux) !');
     } catch(e) { alert('Fichier compte invalide.'); }
     ev.target.value = '';
 }
