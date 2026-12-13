@@ -3,3 +3,15 @@
 !/README.md
 !/docs/
 !/docs/index.html
+picode_defis/
+docs_backup_avant_audit/
+TRESORS_RESERVES/
+modules/
+mes_picodes/
+labo_NOMBRE_D_OR_10M/
+resultats_*/
+decouvertes/
+*.txt
+*.pdf
+*.log
+.bbp_cache.json
