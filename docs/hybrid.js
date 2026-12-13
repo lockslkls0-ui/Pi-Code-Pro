@@ -1,3 +1,4 @@
+function escHtml(s){return String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 window._threads = JSON.parse(localStorage.getItem('picode_threads_v1') || '{}');
 window._livePeers = window._livePeers || {};
 const SCEAUX_CERTIFIES = [
@@ -98,12 +99,26 @@ async function genererCodeVente() {
     document.getElementById('outCodeVente').innerText = 'Certificat ECDSA signe ' + (ownerIn.trim() ? '(#' + ownerIn.trim().toUpperCase().slice(0,6) + ')' : '(Universel)') + ' : ' + code;
 }
 
+async function getCessionKeyPair() {
+    let raw = localStorage.getItem('picode_user_ecdsa_v1');
+    if (!raw) {
+        const kp = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']);
+        const jwk = await crypto.subtle.exportKey('jwk', kp.privateKey);
+        raw = JSON.stringify(jwk);
+        localStorage.setItem('picode_user_ecdsa_v1', raw);
+    }
+    const privJwk = JSON.parse(raw);
+    const pubJwk = { kty: 'EC', crv: 'P-256', x: privJwk.x, y: privJwk.y, ext: true };
+    const privKey = await crypto.subtle.importKey('jwk', privJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+    return { privKey, pubB64: u8ToB64u(new TextEncoder().encode(JSON.stringify(pubJwk))) };
+}
 async function calcActeCession(edId, fromPrefix, toPrefix) {
     const f = (fromPrefix || '').trim().toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 6);
     const t = (toPrefix || '').trim().toUpperCase().replace(/[^0-9A-F]/g, '').slice(0, 6);
-    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('PICODE_CESSION_V1::' + edId + ':' + f + '->' + t));
-    const sig = Array.from(new Uint8Array(buf)).slice(0, 4).map(b => b.toString(16).padStart(2, '0')).join('').toUpperCase();
-    return 'CESSION-' + edId.toUpperCase() + '-' + f + '-' + t + '-' + sig;
+    const { privKey, pubB64 } = await getCessionKeyPair();
+    const payload = new TextEncoder().encode('PICODE_CESSION_V2::' + edId.toUpperCase() + ':' + f + '->' + t);
+    const sig = new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, privKey, payload));
+    return 'CESSION2-' + edId.toUpperCase() + '-' + f + '-' + t + '-' + pubB64 + '-' + u8ToB64u(sig);
 }
 function majSelecteurCession() {
     const sel = document.getElementById('selCessionSceau');
@@ -170,12 +185,20 @@ async function activerCodeCertif() {
             }
         }
     }
-    if (val.startsWith('CESSION-') && val.split('-').length === 5) {
-        const [, rawEd, fromId, toId] = val.split('-');
+    if (rawVal.startsWith('CESSION2-') && rawVal.split('-').length === 6) {
+        const [, rEd, rFrom, rTo, pubB64, sigB64] = rawVal.split('-');
+        const rawEd = rEd.toUpperCase(), fromId = rFrom.toUpperCase(), toId = rTo.toUpperCase();
         const it = SCEAUX_CERTIFIES.find(x => x.id.toUpperCase() === rawEd && x.type === 'limited');
         if (it) {
             if (toId !== myPrefix) { alert('❌ Cet Acte de Cession est adresse au joueur #' + toId + ' (ton ID est #' + myPrefix + ').'); return; }
-            if (val === await calcActeCession(it.id, fromId, toId)) {
+            let okSig = false;
+            try {
+                const pubJwk = JSON.parse(new TextDecoder().decode(b64uToU8(pubB64)));
+                const pubKey = await crypto.subtle.importKey('jwk', pubJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+                const payload = new TextEncoder().encode('PICODE_CESSION_V2::' + rawEd + ':' + fromId + '->' + toId);
+                okSig = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pubKey, b64uToU8(sigB64), payload);
+            } catch(e) {}
+            if (okSig) {
                 const ow = JSON.parse(localStorage.getItem('picode_editions') || '[]');
                 if (!ow.includes(it.id)) ow.push(it.id);
                 localStorage.setItem('picode_editions', JSON.stringify(ow));
@@ -249,8 +272,8 @@ function getBlasonObj(u) {
 function htmlBlasonExact(u, sizePx, extraStyle, onClickAttr) {
     const b = getBlasonObj(u);
     const id = 'avCv_' + Math.random().toString(36).slice(2, 9);
-    if (b.t === 'img') {
-        return '<img src="' + b.v + '" ' + (onClickAttr || '') + ' style="width:' + sizePx + 'px;height:' + sizePx + 'px;object-fit:cover;image-rendering:pixelated;' + extraStyle + '">';
+    if (b.t === 'img' && /^(sceaux\/[a-z0-9_.-]+\.png|data:image\/)/i.test(String(b.v || ''))) {
+        return '<img src="' + escHtml(b.v) + '" ' + (onClickAttr || '') + ' style="width:' + sizePx + 'px;height:' + sizePx + 'px;object-fit:cover;image-rendering:pixelated;' + extraStyle + '">';
     }
     setTimeout(() => {
         const cv = document.getElementById(id);
@@ -505,7 +528,7 @@ function rendreListeJoueurs() {
         const auObj = CATALOGUE_BOUTIQUE.find(x => x.id === u.aura);
         const auCss = auObj ? 'box-shadow:' + auObj.css + ';border:' + auObj.brd + ';' : 'border:1px solid #475569;';
         const avImg = htmlBlasonExact(u, 28, 'border-radius:6px;vertical-align:middle;margin-right:7px;cursor:zoom-in;flex-shrink:0;' + auCss, 'onclick="event.stopPropagation();ouvrirFicheJoueur(\'' + u.pubId + '\')" title="Voir le profil en taille reelle"');
-        return '<div onclick="selectionnerCible(\'' + u.pubId + '\',\'' + su + '\')" style="opacity:' + op + ';background:#1e293b;border:1px solid ' + (u.omega?'#facc15':'#334155') + ';border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span style="display:flex;align-items:center">' + avImg + '<span>' + dt + ' <b>' + (u.isFriend ? '⭐ ' : '') + su + '</b> <small style="color:#94a3b8">#' + u.pubId.slice(0,6) + '</small>' + etatTxt + '</span></span><span style="background:#0f172a;color:#38bdf8;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:bold">' + bg + ' 🎯</span></div>';
+        return '<div onclick="selectionnerCible(\'' + u.pubId + '\',\'' + su + '\')" style="opacity:' + op + ';background:#1e293b;border:1px solid ' + (u.omega?'#facc15':'#334155') + ';border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span style="display:flex;align-items:center">' + avImg + '<span>' + dt + ' <b>' + (u.isFriend ? '⭐ ' : '') + escHtml(su) + '</b> <small style="color:#94a3b8">#' + u.pubId.slice(0,6) + '</small>' + etatTxt + '</span></span><span style="background:#0f172a;color:#38bdf8;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:bold">' + bg + ' 🎯</span></div>';
     }).join('');
 }
 function getCanalRadar() {
@@ -1039,7 +1062,7 @@ async function majAffichagePoints() { if (typeof majPasseport === 'function') ma
         const ptsGagnes = nb * 200;
         const monParrainTxt = saved.parrainUsed ? '<div style="color:#38bdf8;margin-bottom:4px">✅ Parraine par : <b>#' + saved.parrainUsed + '</b> (+150 pts)</div>' : '';
         const logHtml = (saved.filleulsLog && saved.filleulsLog.length)
-            ? '<div style="max-height:85px;overflow-y:auto;margin-top:4px;display:flex;flex-direction:column;gap:3px">' + saved.filleulsLog.map(f => '<div style="background:#0f172a;padding:3px 6px;border-radius:4px;display:flex;justify-content:space-between"><span>👤 <b>' + f.user + '</b> <small style="color:#64748b">#' + f.id.slice(0,6) + '</small></span><span style="color:#22c55e;font-size:10px">+200 pts • ' + f.date + '</span></div>').join('') + '</div>'
+            ? '<div style="max-height:85px;overflow-y:auto;margin-top:4px;display:flex;flex-direction:column;gap:3px">' + saved.filleulsLog.map(f => '<div style="background:#0f172a;padding:3px 6px;border-radius:4px;display:flex;justify-content:space-between"><span>👤 <b>' + escHtml(f.user) + '</b> <small style="color:#64748b">#' + f.id.slice(0,6) + '</small></span><span style="color:#22c55e;font-size:10px">+200 pts • ' + f.date + '</span></div>').join('') + '</div>'
             : '<div style="color:#64748b;font-size:10px;margin-top:2px">Aucun filleul detecte pour le moment. Partage ton QR Code !</div>';
         stBox.innerHTML = monParrainTxt + '<div style="display:flex;justify-content:space-between;align-items:center"><span>👥 <b>Filleuls parraines : ' + nb + '</b></span><span style="color:#facc15;font-weight:bold">+' + ptsGagnes + ' pts</span></div>' + logHtml;
     }
