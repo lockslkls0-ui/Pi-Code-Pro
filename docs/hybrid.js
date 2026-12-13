@@ -142,7 +142,13 @@ async function genererActeCessionP2P() {
     if (!edId) { out.innerText = '⚠️ Aucun sceau disponible a ceder.'; return; }
     if (toId.length !== 6 || toId === myId) { out.innerText = '⚠️ Entre un #ID destinataire valide (6 caracteres, different du tien).'; return; }
     if (!confirm('Confirmer la cession definitive de ' + edId.toUpperCase() + ' au joueur #' + toId + ' ? (Il sera retire de ta collection)')) return;
-    const acte = await calcActeCession(edId, myId, toId);
+    const certsMap = JSON.parse(localStorage.getItem('picode_cert_tokens') || '{}');
+    const rootCert = certsMap[edId];
+    const isCreator = (localStorage.getItem('picode_pseudo') || '').trim().toLowerCase().startsWith('lock') && Boolean(localStorage.getItem('picode_acc_hash'));
+    if (!rootCert && !isCreator) { out.innerText = '⚠️ Seul un sceau accompagne de son certificat d origine LOCKSS peut etre cede.'; return; }
+    const effRoot = rootCert || (await signerCertifEcdsa(edId, myId));
+    if (!effRoot) { out.innerText = '⚠️ Cle privee LOCKSS requise pour emettre le certificat racine.'; return; }
+    const acte = (await calcActeCession(edId, myId, toId)) + '::' + effRoot;
     // Retirer le sceau de la collection du cedant
     let ow = JSON.parse(localStorage.getItem('picode_editions') || '[]');
     ow = ow.filter(x => x !== edId);
@@ -182,23 +188,27 @@ async function activerCodeCertif() {
             if (targetId !== myPrefix) {
                 alert('❌ Certificat nominatif reserve au compte #' + targetId + ' (ton ID est #' + myPrefix + ').');
                 return;
+                }
             }
         }
-    }
-    if (rawVal.startsWith('CESSION2-') && rawVal.split('-').length === 6) {
-        const [, rEd, rFrom, rTo, pubB64, sigB64] = rawVal.split('-');
-        const rawEd = rEd.toUpperCase(), fromId = rFrom.toUpperCase(), toId = rTo.toUpperCase();
-        const it = SCEAUX_CERTIFIES.find(x => x.id.toUpperCase() === rawEd && x.type === 'limited');
-        if (it) {
-            if (toId !== myPrefix) { alert('❌ Cet Acte de Cession est adresse au joueur #' + toId + ' (ton ID est #' + myPrefix + ').'); return; }
-            let okSig = false;
-            try {
-                const pubJwk = JSON.parse(new TextDecoder().decode(b64uToU8(pubB64)));
-                const pubKey = await crypto.subtle.importKey('jwk', pubJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
-                const payload = new TextEncoder().encode('PICODE_CESSION_V2::' + rawEd + ':' + fromId + '->' + toId);
-                okSig = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pubKey, b64uToU8(sigB64), payload);
-            } catch(e) {}
-            if (okSig) {
+    if (rawVal.startsWith('CESSION2-') && rawVal.includes('::')) {
+        const [cessPart, rootCert] = rawVal.split('::');
+        const partsC = cessPart.split('-');
+        if (partsC.length === 6) {
+            const [, rEd, rFrom, rTo, pubB64, sigB64] = partsC;
+            const rawEd = rEd.toUpperCase(), fromId = rFrom.toUpperCase(), toId = rTo.toUpperCase();
+            const it = SCEAUX_CERTIFIES.find(x => x.id.toUpperCase() === rawEd && x.type === 'limited');
+            if (it) {
+                if (toId !== myPrefix) { alert('❌ Cet Acte de Cession est adresse au joueur #' + toId + ' (ton ID est #' + myPrefix + ').'); return; }
+                const rootOk = await verifierCertifEcdsa(rootCert, it.id, fromId);
+                let okSig = false;
+                try {
+                    const pubJwk = JSON.parse(new TextDecoder().decode(b64uToU8(pubB64)));
+                    const pubKey = await crypto.subtle.importKey('jwk', pubJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
+                    const payload = new TextEncoder().encode('PICODE_CESSION_V2::' + rawEd + ':' + fromId + '->' + toId);
+                    okSig = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, pubKey, b64uToU8(sigB64), payload);
+                } catch(e) {}
+                if (rootOk && okSig) {
                 const ow = JSON.parse(localStorage.getItem('picode_editions') || '[]');
                 if (!ow.includes(it.id)) ow.push(it.id);
                 localStorage.setItem('picode_editions', JSON.stringify(ow));
@@ -208,7 +218,10 @@ async function activerCodeCertif() {
                 const dt = new Date().toLocaleDateString([], {day:'2-digit', month:'2-digit'});
                 prov[it.id].push('Cede par #' + fromId + ' le ' + dt);
                 localStorage.setItem('picode_provenance', JSON.stringify(prov));
-                alert('📜 Acte de Cession valide ! Tu es le nouveau proprietaire de : ' + it.nom);
+                const certsNew = JSON.parse(localStorage.getItem('picode_cert_tokens') || '{}');
+                certsNew[it.id] = rootCert;
+                localStorage.setItem('picode_cert_tokens', JSON.stringify(certsNew));
+                alert('📜 Acte de Cession chaine LOCKSS valide ! Tu es le nouveau proprietaire de : ' + it.nom);
                 majPasseport(); ouvrirProfil(); if (typeof majSelecteurCession === 'function') majSelecteurCession(); if (typeof rendreGalerieEditionsLimitees === 'function') rendreGalerieEditionsLimitees(); if (typeof majSelecteurCession === 'function') majSelecteurCession();
                 if (typeof publierPresenceLive === 'function') publierPresenceLive();
                 return;
@@ -426,7 +439,7 @@ function ouvrirFicheJoueur(pubId) {
     const rang = u.omega ? '🏆 MAITRE OMEGA (5/5)' : '🎯 Explorateur (' + (u.lvl||0) + '/5 defis)';
     const online = (Date.now() - (u.ts || 0)) < 45000;
     const bigAvatarHtml = htmlBlasonExact(u, 110, 'border-radius:12px;margin:0 auto 10px auto;display:block;' + auCss, '');
-    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const esc = escHtml;
     m.innerHTML = '<div style="background:#0f172a;border:1px solid #38bdf8;border-radius:14px;padding:16px;max-width:300px;width:100%;text-align:center;color:#f8fafc;box-shadow:0 20px 40px rgba(0,0,0,0.7)">' +
         bigAvatarHtml +
         '<div style="font-size:16px;font-weight:bold;color:#38bdf8">' + vip + esc(u.user) + '</div>' +
@@ -441,7 +454,7 @@ function ouvrirFicheJoueur(pubId) {
             return '<div style="background:#020617;border:1px solid #334155;border-radius:8px;padding:6px;margin-bottom:10px;text-align:left"><div style="font-size:10px;color:#38bdf8;font-weight:bold;margin-bottom:5px">💎 Sceaux Certifies (' + items.length + ') • Authentifie LOCKSS</div><div style="display:grid;grid-template-columns:repeat(4,1fr);gap:5px;max-height:165px;overflow-y:auto;padding-right:2px">' + items.map(it => '<div title="' + it.nom + '" style="text-align:center;background:#0f172a;border:1px solid #facc15;border-radius:6px;padding:4px"><img src="' + it.img + '" style="width:36px;height:36px;image-rendering:pixelated;border-radius:4px;display:block;margin:0 auto 2px auto"><div style="font-size:8px;color:#facc15;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">' + it.id.toUpperCase() + '</div></div>').join('') + '</div></div>';
         })() +
         '<div style="display:flex;gap:8px">' +
-        '<button type="button" onclick="document.getElementById(\'ficheJoueurModal\').style.display=\'none\';selectionnerCible(\'' + u.pubId + '\',\'' + (u.user||'').replace(/'/g,'') + '\');basculerInbox(true)" style="flex:1;margin:0;padding:8px;background:#38bdf8;color:#0f172a;font-weight:bold;border-radius:8px">💬 Ecrire</button>' +
+        '<button type="button" onclick="document.getElementById(\'ficheJoueurModal\').style.display=\'none\';selectionnerCible(\'' + escHtml(u.pubId) + '\',\'' + escHtml(u.user||'') + '\');basculerInbox(true)" style="flex:1;margin:0;padding:8px;background:#38bdf8;color:#0f172a;font-weight:bold;border-radius:8px">💬 Ecrire</button>' +
         '<button type="button" onclick="basculerAmi(\'' + u.pubId + '\');ouvrirFicheJoueur(\'' + u.pubId + '\')" style="width:auto;margin:0;padding:8px 10px;background:#facc15;color:#0f172a;font-weight:bold;border-radius:8px">' + (getSocialLists().friends.includes(u.pubId) ? '★ Ami' : '☆ Ami') + '</button>' +
         '<button type="button" onclick="document.getElementById(\'ficheJoueurModal\').style.display=\'none\'" style="width:auto;margin:0;padding:8px 10px;background:#334155;color:#fff;border-radius:8px">✕</button>' +
         '</div><div style="display:flex;gap:6px;margin-top:8px">' +
@@ -526,7 +539,7 @@ function rendreListeJoueurs() {
         const auObj = CATALOGUE_BOUTIQUE.find(x => x.id === u.aura);
         const auCss = auObj ? 'box-shadow:' + auObj.css + ';border:' + auObj.brd + ';' : 'border:1px solid #475569;';
         const avImg = htmlBlasonExact(u, 28, 'border-radius:6px;vertical-align:middle;margin-right:7px;cursor:zoom-in;flex-shrink:0;' + auCss, 'onclick="event.stopPropagation();ouvrirFicheJoueur(\'' + u.pubId + '\')" title="Voir le profil en taille reelle"');
-        return '<div onclick="selectionnerCible(\'' + u.pubId + '\',\'' + su + '\')" style="opacity:' + op + ';background:#1e293b;border:1px solid ' + (u.omega?'#facc15':'#334155') + ';border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span style="display:flex;align-items:center">' + avImg + '<span>' + dt + ' <b>' + (u.isFriend ? '⭐ ' : '') + escHtml(su) + '</b> <small style="color:#94a3b8">#' + u.pubId.slice(0,6) + '</small>' + etatTxt + '</span></span><span style="background:#0f172a;color:#38bdf8;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:bold">' + bg + ' 🎯</span></div>';
+        return '<div onclick="selectionnerCible(\'' + escHtml(u.pubId) + '\',\'' + escHtml(su) + '\')" style="opacity:' + op + ';background:#1e293b;border:1px solid ' + (u.omega?'#facc15':'#334155') + ';border-radius:8px;padding:6px 8px;display:flex;justify-content:space-between;align-items:center;cursor:pointer"><span style="display:flex;align-items:center">' + avImg + '<span>' + dt + ' <b>' + (u.isFriend ? '⭐ ' : '') + escHtml(su) + '</b> <small style="color:#94a3b8">#' + u.pubId.slice(0,6) + '</small>' + etatTxt + '</span></span><span style="background:#0f172a;color:#38bdf8;padding:2px 6px;border-radius:6px;font-size:10px;font-weight:bold">' + bg + ' 🎯</span></div>';
     }).join('');
 }
 function getCanalRadar() {
@@ -616,7 +629,7 @@ function afficherPopupMsg(peerId, peerName, msgObj) {
         pop.style.cssText = 'position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9999;background:#0f172a;border:2px solid #facc15;color:#f8fafc;padding:10px 14px;border-radius:12px;box-shadow:0 10px 25px rgba(0,0,0,0.6);display:flex;align-items:center;gap:10px;max-width:92vw;font-family:sans-serif;font-size:12px';
         document.body.appendChild(pop);
     }
-    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const esc = escHtml;
     const apercu = msgObj.type === 'MEDIA_IMG' ? '🖼️ Image / Pictogramme recu' : (msgObj.type === 'TEXTE' ? esc(msgObj.texte).slice(0, 32) + (msgObj.texte.length > 32 ? '...' : '') : '🔐 Pi-Code chiffre recu');
     pop.innerHTML = '<span>🔔 <b>' + esc(peerName || 'Contact') + '</b> : ' + apercu + '</span>' +
         '<button type="button" onclick="basculerInbox(true);ouvrirConversation(\'' + peerId + '\');document.getElementById(\'picodeToastPopup\').style.display=\'none\'" style="width:auto;margin:0;padding:4px 10px;background:#facc15;color:#0f172a;font-weight:bold;border-radius:8px;font-size:11px">Ouvrir</button>';
@@ -852,7 +865,7 @@ function rendreInboxLive() {
     if (btn) btn.style.border = totalUnread > 0 ? '1px solid #facc15' : 'none';
     if (!box) return;
 
-    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    const esc = escHtml;
 
     if (window._activeThread && window._threads[window._activeThread]) {
         const pid = window._activeThread, th = window._threads[pid];
@@ -1110,6 +1123,9 @@ async function initRadarHybride() {
     cl.on('message', (tp, mg) => {
         try {
             const d = JSON.parse(mg.toString());
+            const isHexId = v => typeof v === 'string' && /^[0-9a-f]{6,16}$/i.test(v);
+            if (d.pubId && !isHexId(d.pubId)) return;
+            if (d.fromId && !isHexId(d.fromId)) return;
             if (tp.endsWith('/directory_req') && d.reqBy !== window._myPubId) { diffuserAnnuaireGlobal(); }
             else if (tp.endsWith('/directory') && d.sender !== window._myPubId) { fusionnerAnnuaireGlobal(d.list); }
             else if (tp.includes('/presence/')) {
