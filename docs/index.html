@@ -287,7 +287,7 @@ document.getElementById('camBox').style.display='block';
 const btn=document.getElementById('btnSnap');btn.style.display='block';btn.innerText='⏹️ Arreter le Scanner';btn.onclick=stopperCamBio;
 r.innerText='🧬 Etape 1/3 : Place le carre blanc dans le viseur...';
 const hud=document.getElementById('camHud'),pctEl=document.getElementById('scanPct'),cv=document.getElementById('cv');
-let accVotes=null,accSide=0,accRot=0,lockedFrames=0,busy=false,laserY=20,laserDir=1;
+let accVotes=null,frozenCells=null,lockedSide=0,lockedRot=0,lockedFrames=0,busy=false,laserY=20,laserDir=1;
 let lastBox=null,lastBoxTs=0;
 window._bioScanTimer=setInterval(async()=>{
 if(busy||!v.videoWidth)return;busy=true;
@@ -297,49 +297,44 @@ cv.getContext('2d',{willReadFrequently:true}).drawImage(v,(v.videoWidth-sz)/2,(v
 hud.width=260;hud.height=260;const hctx=hud.getContext('2d');hctx.clearRect(0,0,260,260);
 const scH=260/W;
 
-// Guide permanent de visee au centre
 hctx.strokeStyle='rgba(56,189,248,0.45)';hctx.lineWidth=1.5;hctx.setLineDash([8,6]);
 hctx.strokeRect(32,32,196,196);hctx.setLineDash([]);
 
-// Laser de balayage doux
 laserY+=laserDir*10;if(laserY>=235||laserY<=25)laserDir*=-1;
 const grad=hctx.createLinearGradient(0,laserY-10,0,laserY+10);grad.addColorStop(0,'rgba(6,182,212,0)');grad.addColorStop(0.5,'rgba(6,182,212,0.55)');grad.addColorStop(1,'rgba(6,182,212,0)');
 hctx.fillStyle=grad;hctx.fillRect(28,laserY-10,204,20);
 
 const d=cv.getContext('2d').getImageData(0,0,W,H).data;
-// Analyse lumineuse centree (ignore les bords sombres autour de l'ecran)
 let maxLum=100;
 for(let y=40;y<H-40;y+=6)for(let x=40;x<W-40;x+=6){const i=(y*W+x)*4,lum=(d[i]+d[i+1]+d[i+2])/3;if(lum>maxLum)maxLum=lum;}
-const whiteTh=Math.max(120,maxLum*0.76);
+const whiteTh=Math.max(130,maxLum*0.78);
 
 let bx0=W,by0=H,bx1=0,by1=0;
 for(let y=12;y<H-12;y+=2){
 let cnt=0,lx0=W,lx1=0;
 for(let x=12;x<W-12;x+=2){const i=(y*W+x)*4;if(d[i]>whiteTh&&d[i+1]>whiteTh&&d[i+2]>whiteTh){cnt++;if(x<lx0)lx0=x;if(x>lx1)lx1=x;}}
-if(cnt>=24){if(y<by0)by0=y;if(y>by1)by1=y;if(lx0<bx0)bx0=lx0;if(lx1>bx1)bx1=lx1;}
+if(cnt>=26){if(y<by0)by0=y;if(y>by1)by1=y;if(lx0<bx0)bx0=lx0;if(lx1>bx1)bx1=lx1;}
 }
 
 let x0=bx1,y0=by1,x1=bx0,y1=by0,foundNow=false;
-if(bx1-bx0>=45&&by1-by0>=45){
-const colTh=whiteTh*0.86;
+if(bx1-bx0>=50&&by1-by0>=50){
+const colTh=whiteTh*0.85;
 for(let y=by0+2;y<=by1-2;y+=2)for(let x=bx0+2;x<=bx1-2;x+=2){const i=(y*W+x)*4;if(Math.min(d[i],d[i+1],d[i+2])<colTh){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
-if(x1-x0>=34&&y1-y0>=34&&Math.abs((x1-x0)-(y1-y0))<(x1-x0)*0.35){
+if(x1-x0>=38&&y1-y0>=38&&Math.abs((x1-x0)-(y1-y0))<(x1-x0)*0.30){
 foundNow=true;
 lastBox=lastBox?{x0:Math.round(lastBox.x0*0.4+x0*0.6),y0:Math.round(lastBox.y0*0.4+y0*0.6),x1:Math.round(lastBox.x1*0.4+x1*0.6),y1:Math.round(lastBox.y1*0.4+y1*0.6),bx0}:{x0,y0,x1,y1,bx0};
 lastBoxTs=Date.now();
 }
 }
 
-// Memoire anti-clignotement (garde le focus 1.5s meme si une image bouge)
 if(!foundNow&&lastBox&&(Date.now()-lastBoxTs<1500)){x0=lastBox.x0;y0=lastBox.y0;x1=lastBox.x1;y1=lastBox.y1;bx0=lastBox.bx0;}
 else if(!foundNow){
-lastBox=null;
+lastBox=null;lockedSide=0;accVotes=null;frozenCells=null;
 pctEl.innerText='1/3 🔍 Place le carre blanc au centre';pctEl.style.color='#38bdf8';pctEl.style.borderColor='#38bdf8';
 busy=false;return;
 }
 
 const w=x1-x0+1,h=y1-y0+1;
-// Cadre de verrouillage stable en vert fluo
 hctx.strokeStyle='#22c55e';hctx.lineWidth=2.5;hctx.strokeRect(x0*scH,y0*scH,w*scH,h*scH);
 
 const avg3=(cx,cy)=>{let sr=0,sg=0,sb=0,n=0;for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){const x=Math.min(W-1,Math.max(0,cx+dx)),y=Math.min(H-1,Math.max(0,cy+dy)),i=(y*W+x)*4;sr+=d[i];sg+=d[i+1];sb+=d[i+2];n++;}return{r:sr/n,g:sg/n,b:sb/n};};
@@ -349,16 +344,28 @@ const pxRot=(rr,cc,s,rot)=>{const[tr,tc]=rotCoord(rr,cc,s,rot);return avg3(Math.
 const TH=[{r:15,g:23,b:42},{r:6,g:182,b:212},{r:244,g:63,b:94},{r:250,g:204,b:21}];
 const distC=(a,b)=>(a.r-b.r)**2+(a.g-b.g)**2+(a.b-b.b)**2;
 
+// Verification stricte des 4 coins authentiques (Noir sombre, Cyan bleu-vert, Rose rouge, Or jaune)
+const validCorners=(ref)=>{
+if(distC(ref[0],TH[0])>16000||distC(ref[1],TH[1])>22000||distC(ref[2],TH[2])>22000||distC(ref[3],TH[3])>22000)return false;
+if(ref[0].r>115||ref[0].g>115||ref[0].b>125)return false;
+if(ref[1].b-ref[1].r<35||ref[1].g-ref[1].r<35)return false;
+if(ref[2].r-ref[2].g<45)return false;
+if(ref[3].r-ref[3].b<45||ref[3].g-ref[3].b<30)return false;
+return true;
+};
+
 const marge=Math.max(1,x0-bx0),est=Math.max(8,Math.round(w/marge)),e2=est%2?est+1:est;
-const cands=[e2,e2-2,e2+2,8,10,12,14,16,18,20,22,24,26,28,30,32].filter((v,idx,a)=>v>=8&&v<=54&&a.indexOf(v)===idx);
+const cands=lockedSide?[lockedSide]:[e2,e2-2,e2+2,16,18,20,22,24,14,12,10,8,26,28,30,32].filter((v,idx,a)=>v>=8&&v<=54&&a.indexOf(v)===idx);
 
 let matched=false;
-for(const side of cands){for(let rot=0;rot<4;rot++){
+for(const side of cands){
+const rots=lockedSide?[lockedRot]:[0,1,2,3];
+for(const rot of rots){
 const ref=[pxRot(0,0,side,rot),pxRot(0,side-1,side,rot),pxRot(side-1,0,side,rot),pxRot(side-1,side-1,side,rot)];
-if(distC(ref[0],TH[0])>42000||distC(ref[1],TH[1])>48000||distC(ref[2],TH[2])>48000||distC(ref[3],TH[3])>48000)continue;
+if(!validCorners(ref))continue;
 
 matched=true;
-if(accSide!==side||accRot!==rot){accSide=side;accRot=rot;accVotes=Array.from({length:side*side},()=>[0,0,0,0]);lockedFrames=0;}
+if(!lockedSide){lockedSide=side;lockedRot=rot;accVotes=Array.from({length:side*side},()=>[0,0,0,0]);frozenCells=new Array(side*side).fill(-1);lockedFrames=0;}
 lockedFrames++;
 
 const bits=[],cw=(w*scH)/side,ch=(h*scH)/side,waveR=(lockedFrames*2.0)%(side*1.4);
@@ -366,25 +373,33 @@ for(let rr=0;rr<side;rr++)for(let cc=0;cc<side;cc++){
 const cellIdx=rr*side+cc,[tr,tc]=rotCoord(rr,cc,side,rot);
 const dCorner=Math.min(Math.hypot(rr,cc),Math.hypot(rr,side-1-cc),Math.hypot(side-1-rr,cc),Math.hypot(side-1-rr,side-1-cc));
 if((rr===0&&cc===0)||(rr===0&&cc===side-1)||(rr===side-1&&cc===0)||(rr===side-1&&cc===side-1)){
-hctx.fillStyle='rgba(250,204,21,0.85)';hctx.fillRect(x0*scH+tc*cw,y0*scH+tr*ch,cw,ch);continue;
+hctx.fillStyle='rgba(250,204,21,0.90)';hctx.fillRect(x0*scH+tc*cw,y0*scH+tr*ch,cw,ch);continue;
+}
+if(frozenCells[cellIdx]!==-1){
+bits.push(frozenCells[cellIdx]);
+const pulse=Math.abs(dCorner-waveR)<1.5?0.78:0.48;
+hctx.fillStyle=`rgba(34,197,94,${pulse})`;
+hctx.fillRect(x0*scH+tc*cw+0.5,y0*scH+tr*ch+0.5,Math.max(1,cw-1),Math.max(1,ch-1));
+continue;
 }
 const p=pxRot(rr,cc,side,rot);let best=0,minD=999999,secD=999999;
 for(let k=0;k<4;k++){const dist=distC(ref[k],p);if(dist<minD){secD=minD;minD=dist;best=k;}else if(dist<secD){secD=dist;}}
-accVotes[cellIdx][best]+=secD>minD*1.20?2:1;
+if(secD>minD*1.30){accVotes[cellIdx][best]+=2;}else{accVotes[cellIdx][best]+=1;}
 
-const vArr=accVotes[cellIdx];let winK=0;for(let k=1;k<4;k++)if(vArr[k]>vArr[winK])winK=k;bits.push(winK);
+const vArr=accVotes[cellIdx];let winK=0;for(let k=1;k<4;k++)if(vArr[k]>vArr[winK])winK=k;
+if(vArr[winK]>=3){frozenCells[cellIdx]=winK;}
+bits.push(winK);
 
-// Surbrillance persistante sur chaque case acquise
 if(vArr[winK]>=1){
-const isLocked=vArr[winK]>=2;
-const pulse=isLocked?(Math.abs(dCorner-waveR)<1.5?0.72:0.42):0.22;
-hctx.fillStyle=isLocked?`rgba(34,197,94,${pulse})`:`rgba(6,182,212,${pulse})`;
+hctx.fillStyle='rgba(6,182,212,0.28)';
 hctx.fillRect(x0*scH+tc*cw+0.5,y0*scH+tr*ch+0.5,Math.max(1,cw-1),Math.max(1,ch-1));
 }
 }
-const lockedCells=accVotes.filter(v=>Math.max(...v)>=2).length,pct=Math.min(100,Math.round((lockedCells/(side*side-4))*100));
+const totalData=side*side-4;
+const frozenCount=frozenCells.filter((v,idx)=>{const rr=Math.floor(idx/side),cc=idx%side;return v!==-1&&!((rr===0&&cc===0)||(rr===0&&cc===side-1)||(rr===side-1&&cc===0)||(rr===side-1&&cc===side-1));}).length;
+const pct=Math.min(100,Math.round((frozenCount/totalData)*100));
 pctEl.innerText=`3/3 🧬 Empreinte ${rot*90}° : ${pct}% (${side}x${side})`;pctEl.style.color='#22c55e';pctEl.style.borderColor='#22c55e';
-r.innerText=`🧬 Lecture en cours (${pct}%) — garde le telephone stable...`;
+r.innerText=`🧬 Verrouillage progressif : ${pct}% (ne redescend jamais)`;
 
 const oct=[];for(let i=0;i+3<bits.length;i+=4)oct.push((bits[i]<<6)|(bits[i+1]<<4)|(bits[i+2]<<2)|bits[i+3]);
 const msg=await dec(oct,document.getElementById('mdp').value);
@@ -392,8 +407,8 @@ if(msg){pctEl.innerText='✅ EMPREINTE 100% VERROUILLEE !';if(navigator.vibrate)
 break;}if(matched)break;}
 
 if(!matched){
-pctEl.innerText='2/3 🎯 Cadre detecte ! Stabilise & ajuste distance';pctEl.style.color='#facc15';pctEl.style.borderColor='#facc15';
-r.innerText='🎯 Cadre blanc verrouille : recule ou approche doucement pour mettre au point...';
+pctEl.innerText='2/3 🎯 Cadre detecte ! Vise les 4 coins couleur';pctEl.style.color='#facc15';pctEl.style.borderColor='#facc15';
+r.innerText='🎯 Cadre blanc repere : aligne les 4 coins (Noir, Cyan, Rose, Or)...';
 }
 }catch(e){}busy=false;},180);
 }catch(e){r.innerText='Camera : '+e.message;}}
