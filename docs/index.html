@@ -289,11 +289,7 @@ async function chiffrerMobile() {
     window._lastPng = null; window._lastWav = creerWavBlob(oct); pureCv.toBlob(b => { window._lastPng = b; document.getElementById('btnSharePng').style.display = 'block'; }, 'image/png'); document.getElementById('btnShareWav').style.display = 'block'; if (window._targetPeer && window._mqttClient && window._mqttClient.connected) document.getElementById('btnSendLive').style.display = 'block'; enregistrerSucces('gen', 1); jouerNotes(oct); res.innerText = '✅ Badge Bio-PiCode (' + side + 'x' + side + ') + Double Helice + Son !';
 }
 function stopperCamBio(){if(window._bioScanTimer){clearInterval(window._bioScanTimer);window._bioScanTimer=null;}const v=document.getElementById('vid');if(v&&v.srcObject){v.srcObject.getTracks().forEach(t=>t.stop());v.srcObject=null;}document.getElementById('camBox').style.display='none';document.getElementById('btnSnap').style.display='none';if(document.getElementById('btnFlipCam'))document.getElementById('btnFlipCam').style.display='none';}
-async function basculerCamFacing(){
-if(window._videoDevices&&window._videoDevices.length>1){window._camIdx=((window._camIdx||0)+1)%window._videoDevices.length;}
-else{window._camFacing=(window._camFacing==='user')?'environment':'user';}
-stopperCamBio();await ouvrirCam();
-}
+async function basculerCamFacing(){if(window._videoDevices&&window._videoDevices.length>1){window._camIdx=((window._camIdx||0)+1)%window._videoDevices.length;}else{window._camFacing=(window._camFacing==='user')?'environment':'user';}stopperCamBio();await ouvrirCam();}
 async function capturerCam(){return ouvrirCam();}
 async function ouvrirCam(){
 const r=document.getElementById('res');
@@ -304,10 +300,7 @@ if(navigator.mediaDevices.enumerateDevices){
 const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
 if(devs.length){
 window._videoDevices=devs;
-if(typeof window._camIdx!=='number'){
-const backI=devs.findIndex(d=>/back|rear|environment|arrière/i.test(d.label));
-window._camIdx=backI>=0?backI:(devs.length>1?devs.length-1:0);
-}
+if(typeof window._camIdx!=='number'){const backI=devs.findIndex(d=>/back|rear|environment|arrière/i.test(d.label));window._camIdx=backI>=0?backI:(devs.length>1?devs.length-1:0);}
 const chosen=devs[window._camIdx%devs.length];
 if(chosen&&chosen.deviceId){try{s=await navigator.mediaDevices.getUserMedia({video:{deviceId:{exact:chosen.deviceId},width:{ideal:1280}}});}catch(e){}}
 }
@@ -317,16 +310,17 @@ const trk=s.getVideoTracks()[0];
 if(trk&&trk.applyConstraints){try{await trk.applyConstraints({advanced:[{focusMode:'continuous'}]});}catch(e){}}
 const v=document.getElementById('vid');v.srcObject=s;
 document.getElementById('camBox').style.display='block';
-const btn=document.getElementById('btnSnap');btn.style.display='block';btn.innerText='⏹️ Arreter';btn.onclick=stopperCamBio;if(document.getElementById('btnFlipCam')){document.getElementById('btnFlipCam').style.display='block';const nbC=(window._videoDevices||[]).length;document.getElementById('btnFlipCam').innerText=nbC>1?`🔄 Cam ${((window._camIdx||0)%nbC)+1}/${nbC}`:'🔄 Camera';}
-r.innerText='🧬 Etape 1/3 : Place le carre blanc au centre du viseur...';
+const btn=document.getElementById('btnSnap');btn.style.display='block';btn.innerText='⏹️ Arreter';btn.onclick=stopperCamBio;
+if(document.getElementById('btnFlipCam')){const nbC=(window._videoDevices||[]).length;document.getElementById('btnFlipCam').style.display='block';document.getElementById('btnFlipCam').innerText=nbC>1?`🔄 Cam ${((window._camIdx||0)%nbC)+1}/${nbC}`:'🔄 Camera';}
+r.innerText='🧬 Scanner Multi-Grilles actif : place le carre blanc dans le viseur...';
+
 const hud=document.getElementById('camHud'),pctEl=document.getElementById('scanPct'),cv=document.getElementById('cv');
-let recorded=null,confScore=null,lockedSide=0,lockedRot=0,lockedFrames=0,busy=false,laserY=20,laserDir=1;
-let lastBox=null,lastBoxTs=0,zoomLevel=1;
+let busy=false,laserY=20,laserDir=1,lastBox=null,lastBoxTs=0,zoomLevel=1,scanPulse=0;
 
 window._bioScanTimer=setInterval(async()=>{
 if(busy||!v.videoWidth)return;busy=true;
 try{
-const sz=Math.min(v.videoWidth,v.videoHeight),W=420,H=420;cv.width=W;cv.height=H;
+const sz=Math.min(v.videoWidth,v.videoHeight),W=440,H=440;cv.width=W;cv.height=H;
 const cropSz=Math.round(sz/zoomLevel),sx=Math.round((v.videoWidth-cropSz)/2),sy=Math.round((v.videoHeight-cropSz)/2);
 cv.getContext('2d',{willReadFrequently:true}).drawImage(v,sx,sy,cropSz,cropSz,0,0,W,H);
 v.style.transform=zoomLevel>1?`scale(${zoomLevel})`:'';
@@ -334,14 +328,11 @@ v.style.transform=zoomLevel>1?`scale(${zoomLevel})`:'';
 hud.width=260;hud.height=260;const hctx=hud.getContext('2d');hctx.clearRect(0,0,260,260);
 const scH=260/W;
 
-// 4 viseurs d'angle futuristes
 hctx.strokeStyle='#38bdf8';hctx.lineWidth=3;
-[[26,26,1,1],[234,26,-1,1],[26,234,1,-1],[234,234,-1,-1]].forEach(([cx,cy,dx,dy])=>{
-hctx.beginPath();hctx.moveTo(cx,cy+dy*22);hctx.lineTo(cx,cy);hctx.lineTo(cx+dx*22,cy);hctx.stroke();
-});
+[[26,26,1,1],[234,26,-1,1],[26,234,1,-1],[234,234,-1,-1]].forEach(([cx,cy,dx,dy])=>{hctx.beginPath();hctx.moveTo(cx,cy+dy*22);hctx.lineTo(cx,cy);hctx.lineTo(cx+dx*22,cy);hctx.stroke();});
 
-laserY+=laserDir*11;if(laserY>=234||laserY<=26)laserDir*=-1;
-const grad=hctx.createLinearGradient(0,laserY-10,0,laserY+10);grad.addColorStop(0,'rgba(6,182,212,0)');grad.addColorStop(0.5,'rgba(6,182,212,0.6)');grad.addColorStop(1,'rgba(6,182,212,0)');
+laserY+=laserDir*12;if(laserY>=234||laserY<=26)laserDir*=-1;
+const grad=hctx.createLinearGradient(0,laserY-10,0,laserY+10);grad.addColorStop(0,'rgba(6,182,212,0)');grad.addColorStop(0.5,'rgba(6,182,212,0.65)');grad.addColorStop(1,'rgba(6,182,212,0)');
 hctx.fillStyle=grad;hctx.fillRect(26,laserY-10,208,20);
 
 const d=cv.getContext('2d').getImageData(0,0,W,H).data;
@@ -350,11 +341,7 @@ for(let y=45;y<H-45;y+=6)for(let x=45;x<W-45;x+=6){const i=(y*W+x)*4,lum=(d[i]+d
 const whiteTh=Math.max(130,maxLum*0.78);
 
 let bx0=W,by0=H,bx1=0,by1=0;
-for(let y=12;y<H-12;y+=2){
-let cnt=0,lx0=W,lx1=0;
-for(let x=12;x<W-12;x+=2){const i=(y*W+x)*4;if(d[i]>whiteTh&&d[i+1]>whiteTh&&d[i+2]>whiteTh){cnt++;if(x<lx0)lx0=x;if(x>lx1)lx1=x;}}
-if(cnt>=28){if(y<by0)by0=y;if(y>by1)by1=y;if(lx0<bx0)bx0=lx0;if(lx1>bx1)bx1=lx1;}
-}
+for(let y=12;y<H-12;y+=2){let cnt=0,lx0=W,lx1=0;for(let x=12;x<W-12;x+=2){const i=(y*W+x)*4;if(d[i]>whiteTh&&d[i+1]>whiteTh&&d[i+2]>whiteTh){cnt++;if(x<lx0)lx0=x;if(x>lx1)lx1=x;}}if(cnt>=28){if(y<by0)by0=y;if(y>by1)by1=y;if(lx0<bx0)bx0=lx0;if(lx1>bx1)bx1=lx1;}}
 
 let x0=bx1,y0=by1,x1=bx0,y1=by0,foundNow=false;
 if(bx1-bx0>=55&&by1-by0>=55){
@@ -362,22 +349,17 @@ const colTh=whiteTh*0.85;
 for(let y=by0+2;y<=by1-2;y+=2)for(let x=bx0+2;x<=bx1-2;x+=2){const i=(y*W+x)*4;if(Math.min(d[i],d[i+1],d[i+2])<colTh){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}}
 if(x1-x0>=42&&y1-y0>=42&&Math.abs((x1-x0)-(y1-y0))<(x1-x0)*0.28){
 foundNow=true;
-lastBox=lastBox?{x0:Math.round(lastBox.x0*0.35+x0*0.65),y0:Math.round(lastBox.y0*0.35+y0*0.65),x1:Math.round(lastBox.x1*0.35+x1*0.65),y1:Math.round(lastBox.y1*0.35+y1*0.65),bx0,bx1}:{x0,y0,x1,y1,bx0,bx1};
+lastBox=lastBox?{x0:Math.round(lastBox.x0*0.35+x0*0.65),y0:Math.round(lastBox.y0*0.35+y0*0.65),x1:Math.round(lastBox.x1*0.35+x1*0.65),y1:Math.round(lastBox.y1*0.35+y1*0.65)}:{x0,y0,x1,y1};
 lastBoxTs=Date.now();
 }
 }
 
-if(!foundNow&&lastBox&&(Date.now()-lastBoxTs<2200)){x0=lastBox.x0;y0=lastBox.y0;x1=lastBox.x1;y1=lastBox.y1;bx0=lastBox.bx0;bx1=lastBox.bx1;}
-else if(!foundNow){
-lastBox=null;zoomLevel=1;
-if(!lockedSide){pctEl.innerText='1/3 🔍 Place le carre blanc dans les 4 angles';pctEl.style.color='#38bdf8';pctEl.style.borderColor='#38bdf8';}
-busy=false;return;
-}
+if(!foundNow&&lastBox&&(Date.now()-lastBoxTs<2000)){x0=lastBox.x0;y0=lastBox.y0;x1=lastBox.x1;y1=lastBox.y1;}
+else if(!foundNow){lastBox=null;zoomLevel=1;scanPulse=0;pctEl.innerText='1/3 🔍 Place le carre blanc au centre';pctEl.style.color='#38bdf8';pctEl.style.borderColor='#38bdf8';busy=false;return;}
 
 const w=x1-x0+1,h=y1-y0+1;
-// Auto-zoom si la grille est trop petite (< 130px sur 420px)
-if(w<130&&zoomLevel<1.8){zoomLevel=1.8;pctEl.innerText='🔭 Trop loin -> Zoom x1.8 active...';busy=false;return;}
-if(w>330&&zoomLevel>1){zoomLevel=1;busy=false;return;}
+if(w<150&&zoomLevel<1.8){zoomLevel=1.8;pctEl.innerText='🔭 Zoom x1.8 active...';busy=false;return;}
+if(w>350&&zoomLevel>1){zoomLevel=1;busy=false;return;}
 
 hctx.strokeStyle='#22c55e';hctx.lineWidth=2.5;hctx.strokeRect(x0*scH,y0*scH,w*scH,h*scH);
 
@@ -388,108 +370,71 @@ const TH=[{r:15,g:23,b:42},{r:6,g:182,b:212},{r:244,g:63,b:94},{r:250,g:204,b:21
 const distC=(a,b)=>(a.r-b.r)**2+(a.g-b.g)**2+(a.b-b.b)**2;
 
 const checkCorners=(ref)=>{
-const ok0=distC(ref[0],TH[0])<18000&&ref[0].r<115&&ref[0].g<115;
-const ok1=distC(ref[1],TH[1])<24000&&(ref[1].b-ref[1].r)>30&&(ref[1].g-ref[1].r)>30;
-const ok2=distC(ref[2],TH[2])<24000&&(ref[2].r-ref[2].g)>40;
-const ok3=distC(ref[3],TH[3])<24000&&(ref[3].r-ref[3].b)>40&&(ref[3].g-ref[3].b)>25;
+const ok0=distC(ref[0],TH[0])<22000&&ref[0].r<125&&ref[0].g<125;
+const ok1=distC(ref[1],TH[1])<28000&&(ref[1].b-ref[1].r)>25&&(ref[1].g-ref[1].r)>25;
+const ok2=distC(ref[2],TH[2])<28000&&(ref[2].r-ref[2].g)>35;
+const ok3=distC(ref[3],TH[3])<28000&&(ref[3].r-ref[3].b)>35&&(ref[3].g-ref[3].b)>20;
 return{ok:ok0&&ok1&&ok2&&ok3,miss:!ok0?'Noir':(!ok1?'Cyan':(!ok2?'Rose':'Or'))};
 };
 
-// Estimation exacte de N par mesure de la largeur du coin haut-gauche + transitions de cases
-let cornerW=0;
-const midY0=Math.round(y0+Math.max(2,h*0.012));
-for(let dx=0;dx<w*0.20;dx++){const i=(midY0*W+Math.round(x0+dx))*4;if(d[i]<130&&d[i+1]<130&&d[i+2]<130)cornerW++;else if(cornerW>0)break;}
-const estFromCorner=cornerW>=2?Math.round(w/cornerW):0;
-const mL=Math.max(2,x0-bx0),mR=Math.max(2,bx1-x1),mAvg=(mL+mR)/2;
-const estFromMargin=Math.max(8,Math.round(w/mAvg));
-const snapEven=v=>{let e=Math.max(8,Math.min(54,Math.round(v)));return e%2?e+1:e;};
-window._triedSides=window._triedSides||[];window._retryGridCount=window._retryGridCount||0;
-const baseList=[estFromCorner?snapEven(estFromCorner):0,estFromCorner?snapEven(estFromCorner)-2:0,estFromCorner?snapEven(estFromCorner)+2:0,snapEven(estFromMargin),34,32,36,30,28,26,24,22,20,18,16,38,40,42,44,14,12,10,8].filter((v,idx,a)=>v>=8&&v<=54&&a.indexOf(v)===idx&&!window._triedSides.includes(v));
-const allS=baseList.length?baseList:(window._triedSides=[], [34,32,36,30,28,26,24,22,20,18,16,14,12,10,8]);
-const cands=lockedSide?[lockedSide]:allS;
+// Test simultane de TOUTES les tailles de grilles (34x34, 32x32, 30x30, 28x28... jusqu'a 8x8)
+const allSides=[34,32,30,28,26,24,22,20,18,16,36,38,40,42,44,14,12,10,8];
+let validSide=0,validRot=0,missHint='';
+const mdpVal=document.getElementById('mdp').value;
 
-let matched=false,missHint='';
-for(const side of cands){
-const rots=lockedSide?[lockedRot]:[0,1,2,3];
-for(const rot of rots){
+for(const side of allSides){
+for(let rot=0;rot<4;rot++){
 const ref=[pxRot(0,0,side,rot),pxRot(0,side-1,side,rot),pxRot(side-1,0,side,rot),pxRot(side-1,side-1,side,rot)];
 const chk=checkCorners(ref);
-if(!chk.ok){missHint=chk.miss;continue;}
+if(!chk.ok){if(!missHint)missHint=chk.miss;continue;}
+if(!validSide){validSide=side;validRot=rot;}
 
-matched=true;
-if(!lockedSide){lockedSide=side;lockedRot=rot;recorded=new Array(side*side).fill(-1);confScore=new Array(side*side).fill(0);lockedFrames=0;}
-lockedFrames++;
-
-const cw=(w*scH)/side,ch=(h*scH)/side,waveR=(lockedFrames*2.2)%(side*1.4);
+const bits=[],gridCells=[];
 for(let rr=0;rr<side;rr++)for(let cc=0;cc<side;cc++){
-const idx=rr*side+cc,[tr,tc]=rotCoord(rr,cc,side,rot);
-const dCorner=Math.min(Math.hypot(rr,cc),Math.hypot(rr,side-1-cc),Math.hypot(side-1-rr,cc),Math.hypot(side-1-rr,side-1-cc));
-if((rr===0&&cc===0)||(rr===0&&cc===side-1)||(rr===side-1&&cc===0)||(rr===side-1&&cc===side-1)){
-recorded[idx]=0;confScore[idx]=999;
-hctx.fillStyle='rgba(250,204,21,0.92)';hctx.fillRect(x0*scH+tc*cw,y0*scH+tr*ch,cw,ch);continue;
+if((rr===0&&cc===0)||(rr===0&&cc===side-1)||(rr===side-1&&cc===0)||(rr===side-1&&cc===side-1)){gridCells.push(0);continue;}
+const p=pxRot(rr,cc,side,rot);let best=0,minD=999999;
+for(let k=0;k<4;k++){const dist=distC(ref[k],p);if(dist<minD){minD=dist;best=k;}}
+bits.push(best);gridCells.push(best);
 }
-if(recorded[idx]!==-1){
-const pulse=Math.abs(dCorner-waveR)<1.5?0.80:0.48;
-hctx.fillStyle=`rgba(34,197,94,${pulse})`;
-hctx.fillRect(x0*scH+tc*cw+0.5,y0*scH+tr*ch+0.5,Math.max(1,cw-1),Math.max(1,ch-1));
-continue;
-}
-const p=pxRot(rr,cc,side,rot);let best=0,minD=999999,secD=999999;
-for(let k=0;k<4;k++){const dist=distC(ref[k],p);if(dist<minD){secD=minD;minD=dist;best=k;}else if(dist<secD){secD=dist;}}
-const ratio=secD/Math.max(1,minD);
-if(ratio>1.35){recorded[idx]=best;confScore[idx]=ratio;}
-else{hctx.fillStyle='rgba(6,182,212,0.25)';hctx.fillRect(x0*scH+tc*cw+0.5,y0*scH+tr*ch+0.5,Math.max(1,cw-1),Math.max(1,ch-1));}
-}
-
-const totalData=side*side-4;
-let doneCount=0;const bits=[];
-for(let rr=0;rr<side;rr++)for(let cc=0;cc<side;cc++){
-if((rr===0&&cc===0)||(rr===0&&cc===side-1)||(rr===side-1&&cc===0)||(rr===side-1&&cc===side-1))continue;
-const idx=rr*side+cc;
-if(recorded[idx]!==-1){doneCount++;bits.push(recorded[idx]);}else{bits.push(0);}
-}
-const pct=Math.min(100,Math.round((doneCount/totalData)*100));
-pctEl.innerText=`3/3 🧬 Empreinte ${rot*90}° : ${pct}% (${doneCount}/${totalData} cases)`;pctEl.style.color='#22c55e';pctEl.style.borderColor='#22c55e';
-r.innerText=`🧬 Enregistrement réel : ${pct}% (${side}x${side}) — reste stable...`;
-
-if(doneCount===totalData){
 const oct=[];for(let i=0;i+3<bits.length;i+=4)oct.push((bits[i]<<6)|(bits[i+1]<<4)|(bits[i+2]<<2)|bits[i+3]);
-const msg=await dec(oct,document.getElementById('mdp').value);
+const msg=await dec(oct,mdpVal);
 if(msg){
-pctEl.innerText='✅ EMPREINTE 100% DECHIFFREE !';
+// SUCCES IMMEDIAT : surbrillance 100%, reconstruction image HD, ouverture resultat et sauvegarde historique
+const cw=(w*scH)/side,ch=(h*scH)/side;
+hctx.fillStyle='rgba(34,197,94,0.55)';hctx.fillRect(x0*scH,y0*scH,w*scH,h*scH);
+pctEl.innerText=`✅ DECODE 100% (${side}x${side} • ${rot*90}°) !`;
 if(navigator.vibrate)navigator.vibrate([100,50,150]);
 try{
-const outCv=document.getElementById('cvOut'),pSize=lockedSide*16+40;
+const outCv=document.getElementById('cvOut'),pSize=side*16+40;
 outCv.width=pSize;outCv.height=pSize;outCv.style.display='block';
 const octx=outCv.getContext('2d');octx.fillStyle='#ffffff';octx.fillRect(0,0,pSize,pSize);
-for(let rr=0;rr<lockedSide;rr++)for(let cc=0;cc<lockedSide;cc++){
-let k=recorded[rr*lockedSide+cc];
-if(rr===0&&cc===0)k=0;else if(rr===0&&cc===lockedSide-1)k=1;else if(rr===lockedSide-1&&cc===0)k=2;else if(rr===lockedSide-1&&cc===lockedSide-1)k=3;
-octx.fillStyle=COLS[k>=0?k:0];octx.fillRect(20+cc*16,20+rr*16,16,16);
+for(let rr=0;rr<side;rr++)for(let cc=0;cc<side;cc++){
+let k=gridCells[rr*side+cc];
+if(rr===0&&cc===0)k=0;else if(rr===0&&cc===side-1)k=1;else if(rr===side-1&&cc===0)k=2;else if(rr===side-1&&cc===side-1)k=3;
+octx.fillStyle=COLS[k];octx.fillRect(20+cc*16,20+rr*16,16,16);
 }
 outCv.toBlob(b=>{window._lastPng=b;const bp=document.getElementById('btnSharePng');if(bp)bp.style.display='block';},'image/png');
 }catch(e){}
-stopperCamBio();await afficherMsg(msg);busy=false;return;
-}else{
-window._retryGridCount=(window._retryGridCount||0)+1;
-if(window._retryGridCount>=1){
-window._triedSides.push(lockedSide);window._retryGridCount=0;
-pctEl.innerText=`🔄 Grille ${lockedSide}x${lockedSide} non valide -> Test taille suivante...`;pctEl.style.color='#facc15';
-lockedSide=0;recorded=null;confScore=null;
-}else{
-const weak=confScore.map((sc,i)=>({sc,i})).filter(x=>x.sc<900).sort((a,b)=>a.sc-b.sc).slice(0,Math.max(2,Math.ceil(totalData*0.18)));
-weak.forEach(x=>{recorded[x.i]=-1;confScore[x.i]=0;});
-pctEl.innerText=`🔄 Affinage ${lockedSide}x${lockedSide} (essai ${window._retryGridCount}/3)...`;pctEl.style.color='#facc15';
+stopperCamBio();await afficherMsg(msg);
+document.getElementById('res').scrollIntoView({behavior:'smooth',block:'center'});
+busy=false;return;
 }
 }
 }
-break;}if(matched)break;}
 
-if(!matched&&!lockedSide){
-pctEl.innerText=`2/3 ⚠️ Aligne le coin ${missHint||'4 coins'} dans le cadre`;pctEl.style.color='#facc15';pctEl.style.borderColor='#facc15';
-r.innerText=`🎯 Cadre blanc verrouille : centre bien le coin ${missHint||'des 4 angles'} (Noir/Cyan/Rose/Or)...`;
+if(validSide){
+scanPulse=Math.min(95,scanPulse+15);
+const cw=(w*scH)/validSide,ch=(h*scH)/validSide;
+for(let rr=0;rr<validSide;rr+=2)for(let cc=0;cc<validSide;cc+=2){
+if(((rr+cc+Math.floor(scanPulse/15))%3)===0){hctx.fillStyle='rgba(34,197,94,0.38)';hctx.fillRect(x0*scH+cc*cw,y0*scH+rr*ch,cw,ch);}
 }
-}catch(e){}busy=false;},180);
+pctEl.innerText=`3/3 🧬 Analyse multi-grilles ${scanPulse}% (${validRot*90}°)...`;pctEl.style.color='#22c55e';pctEl.style.borderColor='#22c55e';
+r.innerText='🧬 4 coins verrouilles : mise au point en cours (approche/recule doucement)...';
+}else{
+pctEl.innerText=`2/3 ⚠️ Coin ${missHint||'4 angles'} flou — ajuste l'angle`;pctEl.style.color='#facc15';pctEl.style.borderColor='#facc15';
+r.innerText=`🎯 Cadre blanc detecte : centre bien les 4 coins (Noir/Cyan/Rose/Or)...`;
+}
+}catch(e){}busy=false;},220);
 }catch(e){r.innerText='Camera : '+e.message;}}
 async function analyserCanvas(cv, octx) {
     const ctx = cv.getContext('2d'), W = cv.width, H = cv.height, d = ctx.getImageData(0,0,W,H).data;
