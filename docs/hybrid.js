@@ -725,7 +725,7 @@ function sauverThreads(forceOverwrite) {
         let imgCount = 0;
         Object.keys(diskSlim).forEach(pid => {
             (diskSlim[pid].msgs || []).slice().reverse().forEach(m => {
-                if (m.type === 'MEDIA_IMG' && m.imgUrl) {
+                if (m.type === 'MEDIA_FILE') delete m.fileUrl; if (m.type === 'MEDIA_IMG' && m.imgUrl) {
                     imgCount++;
                     if (imgCount > 3) delete m.imgUrl;
                 }
@@ -956,6 +956,7 @@ function rendreInboxLive() {
             const isOut = m.dir === 'out';
             const align = isOut ? 'align-self:flex-end;background:#1d4ed8;border:1px solid #3b82f6;color:#fff;' : 'align-self:flex-start;background:#1e293b;border:1px solid #475569;color:#f8fafc;';
             const del = '<span onclick="supprimerMsgThread(\'' + pid + '\',' + i + ')" style="cursor:pointer;color:#fca5a5;margin-left:6px;font-weight:bold" title="Supprimer">✕</span>';
+            if (m.type === 'MEDIA_FILE' && m.fileUrl && String(m.fileUrl).startsWith('data:')) { const isV=/^video\//i.test(m.mime||'')||/\.(mp4|webm|mov)$/i.test(m.nom||''), isA=/^audio\//i.test(m.mime||'')||/\.(mp3|wav|ogg|m4a)$/i.test(m.nom||''), pv=isV?'<video src="'+esc(m.fileUrl)+'" controls playsinline style="max-width:100%;border-radius:8px;margin-top:4px;display:block"></video>':(isA?'<audio src="'+esc(m.fileUrl)+'" controls style="max-width:100%;margin-top:4px;display:block"></audio>':''); return '<div style="max-width:88%;'+align+'border-radius:10px;padding:7px 9px;font-size:12px"><div>📎 <b>'+esc(m.nom||'Fichier')+'</b> ('+(m.tailleKo||1)+' Ko)</div>'+pv+'<a href="'+esc(m.fileUrl)+'" download="'+esc(m.nom||'fichier')+'" style="display:inline-block;width:auto;margin:5px 0 0 0;padding:4px 10px;background:#facc15;color:#0f172a;font-weight:bold;font-size:11px;border-radius:6px">⬇️ Ouvrir / Sauver</a><div style="font-size:9px;opacity:0.75;text-align:right;margin-top:2px">'+(isOut?'Moi':'Lui')+' • '+m.heure+del+'</div></div>'; }
             if (m.type === 'MEDIA_IMG' && m.imgUrl && String(m.imgUrl).startsWith('data:image/')) {
                 return '<div style="max-width:85%;' + align + 'border-radius:10px;padding:6px 9px;font-size:12px"><div>🖼️ ' + esc(m.nom || 'Image') + '</div><img src="' + esc(m.imgUrl) + '" style="max-width:100%;border-radius:8px;margin-top:4px;display:block"><div style="font-size:9px;opacity:0.75;text-align:right;margin-top:2px">' + (isOut?'Moi':'Lui') + ' • ' + m.heure + del + '</div></div>';
             }
@@ -1255,7 +1256,7 @@ async function initRadarHybride() {
                     }
                     if (getSocialLists().blocked.includes(d.fromId)) return;
                 const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
-                const item = d.type === 'MEDIA_IMG' && d.imgUrl && String(d.imgUrl).startsWith('data:image/') ? {dir:'in', type:'MEDIA_IMG', imgUrl: d.imgUrl, nom: d.nom || 'visuel.png', heure} : (d.type === 'TEXTE' ? {dir:'in', type:'TEXTE', texte: d.texte, heure} : {dir:'in', type:'PICODE', wavB64: d.wavB64, heure});
+                const item = (d.type === 'MEDIA_FILE' && d.fileUrl && String(d.fileUrl).startsWith('data:')) ? {dir:'in', type:'MEDIA_FILE', fileUrl:d.fileUrl, nom:d.nom||'fichier', mime:d.mime||'', tailleKo:d.tailleKo||0, heure} : (d.type === 'MEDIA_IMG' && d.imgUrl && String(d.imgUrl).startsWith('data:image/') ? {dir:'in', type:'MEDIA_IMG', imgUrl: d.imgUrl, nom: d.nom || 'visuel.png', heure} : (d.type === 'TEXTE' ? {dir:'in', type:'TEXTE', texte: d.texte, heure} : {dir:'in', type:'PICODE', wavB64: d.wavB64, heure}));
                 ajouterMsgThread(d.fromId, d.from, item, true); envoyerSyncCompte();
                 })();
             }
