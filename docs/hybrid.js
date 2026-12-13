@@ -139,7 +139,11 @@ async function genererActeCessionP2P() {
 }
 
 async function activerCodeCertif() {
-    const val = document.getElementById('codeCertifIn').value.trim().toUpperCase();
+    const rawVal = document.getElementById('codeCertifIn').value.trim();
+    const pSplit = rawVal.split('-');
+    const val = (pSplit.length === 4 && pSplit[0].toUpperCase() === 'LOCKSS')
+        ? [pSplit[0].toUpperCase(), pSplit[1].toUpperCase(), pSplit[2].toUpperCase(), pSplit[3]].join('-')
+        : rawVal.toUpperCase();
     const myPrefix = (await getMonPubId()).slice(0, 6);
     for (const it of SCEAUX_CERTIFIES.filter(x => x.type === 'limited')) {
         const okEcdsa = await verifierCertifEcdsa(val, it.id, myPrefix);
