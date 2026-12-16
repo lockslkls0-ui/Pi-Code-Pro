@@ -820,7 +820,7 @@ function ajouterMsgThread(peerId, peerName, msgObj, isIncoming) {
     if (!window._threads[peerId]) window._threads[peerId] = { user: peerName || 'Contact', unread: 0, msgs: [] };
     if (peerName && peerName !== 'Inconnu') window._threads[peerId].user = peerName;
     window._threads[peerId].msgs.push(msgObj);
-    if (window._threads[peerId].msgs.length > 40) window._threads[peerId].msgs.shift();
+    if (window._threads[peerId].msgs.length > 200 && !(window._threads[peerId].unread > 0)) window._threads[peerId].msgs.shift();
     if (isIncoming) {
         try { if (navigator.vibrate) navigator.vibrate(Array.of(250, 100, 250)); } catch(e) {}
         const eqSon = getEtatPoints().saved.son; if (eqSon) jouerCarillonBoutique(eqSon); else jouerNotifSonore();
@@ -978,10 +978,24 @@ async function envoyerClairCible() {
     ajouterMsgThread(destId, window._targetPeer.user, {dir:'out', type:'TEXTE', texte:txt, heure}, false);
     box.value = '';
 }
+function purgerMailboxEtAccuserVu(peerId) {
+    if (window._pendingMailboxTopics && window._pendingMailboxTopics[peerId] && window._mqttClient && window._mqttClient.connected) {
+        window._pendingMailboxTopics[peerId].forEach(tp => {
+            try { window._mqttClient.publish(tp, '', { retain: true, qos: 1 }); } catch(e) {}
+        });
+        delete window._pendingMailboxTopics[peerId];
+    }
+    if (window._mqttClient && window._mqttClient.connected && window._myPubId && peerId) {
+        try {
+            window._mqttClient.publish(getCanalRadar() + '/inbox/' + peerId, JSON.stringify({ type: 'ACK_VU', fromId: window._myPubId, ts: Date.now() }), { qos: 0 });
+        } catch(e) {}
+    }
+}
 function ouvrirConversation(peerId) {
     window._activeThread = peerId;
     if (window._threads[peerId]) {
         window._threads[peerId].unread = 0;
+        purgerMailboxEtAccuserVu(peerId);
         window._targetPeer = { pubId: peerId, user: window._threads[peerId].user };
         const cb = document.getElementById('cibleBox'), cn = document.getElementById('cibleNom'), bc = document.getElementById('btnSendClair');
         if (cb) cb.style.display = 'flex';
@@ -1054,10 +1068,10 @@ function rendreInboxLive() {
             const del = '<span onclick="supprimerMsgThread(\'' + pid + '\',' + i + ')" style="cursor:pointer;color:#fca5a5;margin-left:6px;font-weight:bold" title="Supprimer">✕</span>';
             if (m.type === 'MEDIA_FILE' && m.fileUrl && String(m.fileUrl).startsWith('data:')) { const isV=/^video\//i.test(m.mime||'')||/\.(mp4|webm|mov)$/i.test(m.nom||''), isA=/^audio\//i.test(m.mime||'')||/\.(mp3|wav|ogg|m4a)$/i.test(m.nom||''), pv=isV?'<video src="'+esc(m.fileUrl)+'" controls playsinline style="max-width:100%;border-radius:8px;margin-top:4px;display:block"></video>':(isA?'<audio src="'+esc(m.fileUrl)+'" controls style="max-width:100%;margin-top:4px;display:block"></audio>':''); return '<div style="max-width:88%;'+align+'border-radius:10px;padding:7px 9px;font-size:12px"><div>📎 <b>'+esc(m.nom||'Fichier')+'</b> ('+(m.tailleKo||1)+' Ko)</div>'+pv+'<a href="'+esc(m.fileUrl)+'" download="'+esc(m.nom||'fichier')+'" style="display:inline-block;width:auto;margin:5px 0 0 0;padding:4px 10px;background:#facc15;color:#0f172a;font-weight:bold;font-size:11px;border-radius:6px">⬇️ Ouvrir / Sauver</a><div style="font-size:9px;opacity:0.75;text-align:right;margin-top:2px">'+(isOut?'Moi':'Lui')+' • '+m.heure+del+'</div></div>'; }
             if (m.type === 'MEDIA_IMG' && m.imgUrl && String(m.imgUrl).startsWith('data:image/')) {
-                return '<div style="max-width:85%;' + align + 'border-radius:10px;padding:6px 9px;font-size:12px"><div>🖼️ ' + esc(m.nom || 'Image') + '</div><img src="' + esc(m.imgUrl) + '" style="max-width:100%;border-radius:8px;margin-top:4px;display:block"><div style="font-size:9px;opacity:0.75;text-align:right;margin-top:2px">' + (isOut?'Moi':'Lui') + ' • ' + m.heure + del + '</div></div>';
+                return '<div style="max-width:85%;' + align + 'border-radius:10px;padding:6px 9px;font-size:12px"><div>🖼️ ' + esc(m.nom || 'Image') + '</div><img src="' + esc(m.imgUrl) + '" style="max-width:100%;border-radius:8px;margin-top:4px;display:block"><div style="font-size:9px;opacity:0.75;text-align:right;margin-top:2px">' + (isOut ? ('Moi • ' + m.heure + (m.vu ? ' <span style="color:#38bdf8;font-weight:bold">✓✓</span>' : ' ✓')) : ('Lui • ' + m.heure)) + del + '</div></div>';
             }
             if (m.type === 'TEXTE') {
-                return '<div style="max-width:85%;' + align + 'border-radius:10px;padding:6px 9px;font-size:12px;word-break:break-word"><div>' + esc(m.texte) + '</div><div style="font-size:9px;opacity:0.75;text-align:right;margin-top:2px">' + (isOut?'Moi':'Lui') + ' • ' + m.heure + del + '</div></div>';
+                return '<div style="max-width:85%;' + align + 'border-radius:10px;padding:6px 9px;font-size:12px;word-break:break-word"><div>' + esc(m.texte) + '</div><div style="font-size:9px;opacity:0.75;text-align:right;margin-top:2px">' + (isOut ? ('Moi • ' + m.heure + (m.vu ? ' <span style="color:#38bdf8;font-weight:bold">✓✓</span>' : ' ✓')) : ('Lui • ' + m.heure)) + del + '</div></div>';
             }
             const piStyle = isOut ? 'align-self:flex-end;background:#4c1d95;border:1px solid #8b5cf6;' : 'align-self:flex-start;background:#31102f;border:1px solid #f43f5e;';
             return '<div style="max-width:88%;' + piStyle + 'border-radius:10px;padding:6px 9px;font-size:11px;color:#fda4af"><div style="display:flex;align-items:center;gap:6px"><span>🔐 <b>Pi-Code</b></span><button type="button" onclick="lireInboxLive(\'' + pid + '\',' + i + ')" style="width:auto;display:inline;padding:3px 8px;margin:0;background:#facc15;color:#0f172a;font-weight:bold;font-size:10px;border-radius:6px">Decoder</button>' + del + '</div><div style="font-size:9px;opacity:0.75;text-align:right;margin-top:2px">' + (isOut?'Moi':'Lui') + ' • ' + m.heure + '</div></div>';
@@ -1365,6 +1379,7 @@ async function initRadarHybride() {
                     const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
                     const item = (d.type === 'MEDIA_FILE' && d.fileUrl && String(d.fileUrl).startsWith('data:')) ? {dir:'in', type:'MEDIA_FILE', fileUrl:d.fileUrl, nom:d.nom||'fichier', mime:d.mime||'', tailleKo:d.tailleKo||0, heure} : (d.type === 'MEDIA_IMG' && d.imgUrl && String(d.imgUrl).startsWith('data:image/') ? {dir:'in', type:'MEDIA_IMG', imgUrl: d.imgUrl, nom: d.nom || 'visuel.png', heure} : (d.type === 'TEXTE' ? {dir:'in', type:'TEXTE', texte: d.texte, heure} : {dir:'in', type:'PICODE', wavB64: d.wavB64, heure}));
                     ajouterMsgThread(d.fromId || 'peer', d.from || 'Contact', item, true);
+                    if (window._activeThread === (d.fromId || 'peer') && document.getElementById('inboxDrawer')?.style.display !== 'none') purgerMailboxEtAccuserVu(d.fromId || 'peer');
                 })();
             }
         } catch(e) {}
