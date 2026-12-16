@@ -998,6 +998,7 @@ function ouvrirConversation(peerId) {
     window._activeThread = peerId;
     if (window._threads[peerId]) {
         window._threads[peerId].unread = 0;
+        if (typeof purgerMailboxEtAccuserVu === 'function') purgerMailboxEtAccuserVu(peerId);
         purgerMailboxEtAccuserVu(peerId);
         window._targetPeer = { pubId: peerId, user: window._threads[peerId].user };
         const cb = document.getElementById('cibleBox'), cn = document.getElementById('cibleNom'), bc = document.getElementById('btnSendClair');
@@ -1080,7 +1081,9 @@ function rendreInboxLive() {
             return '<div style="max-width:88%;' + piStyle + 'border-radius:10px;padding:6px 9px;font-size:11px;color:#fda4af"><div style="display:flex;align-items:center;gap:6px"><span>🔐 <b>Pi-Code</b></span><button type="button" onclick="lireInboxLive(\'' + pid + '\',' + i + ')" style="width:auto;display:inline;padding:3px 8px;margin:0;background:#facc15;color:#0f172a;font-weight:bold;font-size:10px;border-radius:6px">Decoder</button>' + del + '</div><div style="font-size:9px;opacity:0.75;text-align:right;margin-top:2px">' + (isOut?'Moi':'Lui') + ' • ' + m.heure + '</div></div>';
         }).join('');
 
-        box.innerHTML = topBar + '<div style="display:flex;flex-direction:column;gap:6px">' + bubbles + '</div>';
+        const isTyp = window._typingPeers && window._typingPeers[pid] && (Date.now() - window._typingPeers[pid].ts < 3500);
+        const typBanner = isTyp ? '<div style="font-size:11px;color:#38bdf8;font-style:italic;padding:3px 6px">✍️ ' + esc(th.user) + ' est en train d ecrire...</div>' : '';
+        box.innerHTML = topBar + '<div style="display:flex;flex-direction:column;gap:6px">' + bubbles + typBanner + '</div>';
         box.scrollTop = box.scrollHeight;
         return;
     }
@@ -1532,3 +1535,44 @@ setInterval(async () => {
         }
     }
 }, 3000);
+
+// === INDICATEUR EN TRAIN D'ECRIRE + ACCUSE VU + RELAIS PERSISTANT ===
+window._typingPeers = window._typingPeers || {};
+window._lastTypingSent = 0;
+
+function envoyerEtatEcriture() {
+    if (!window._targetPeer || !window._mqttClient || !window._mqttClient.connected || !window._myPubId) return;
+    const now = Date.now();
+    if (now - window._lastTypingSent < 2500) return;
+    window._lastTypingSent = now;
+    const destId = resoudreTargetPubId(window._targetPeer);
+    const isAuth = Boolean(localStorage.getItem('picode_pseudo') && localStorage.getItem('picode_acc_hash'));
+    const from = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
+    try {
+        window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify({ type: 'TYPING', from, fromId: window._myPubId, ts: now }), { qos: 0 });
+    } catch(e) {}
+}
+
+setTimeout(() => {
+    const msgBox = document.getElementById('msgIn');
+    if (msgBox && !msgBox._typingHooked) {
+        msgBox._typingHooked = true;
+        msgBox.addEventListener('input', () => {
+            if (msgBox.value.trim().length > 0) envoyerEtatEcriture();
+        });
+    }
+}, 1000);
+
+function purgerMailboxEtAccuserVu(peerId) {
+    if (window._pendingMailboxTopics && window._pendingMailboxTopics[peerId] && window._mqttClient && window._mqttClient.connected) {
+        window._pendingMailboxTopics[peerId].forEach(tp => {
+            try { window._mqttClient.publish(tp, '', { retain: true, qos: 1 }); } catch(e) {}
+        });
+        delete window._pendingMailboxTopics[peerId];
+    }
+    if (window._mqttClient && window._mqttClient.connected && window._myPubId && peerId) {
+        try {
+            window._mqttClient.publish(getCanalRadar() + '/inbox/' + peerId, JSON.stringify({ type: 'ACK_VU', fromId: window._myPubId, ts: Date.now() }), { qos: 0 });
+        } catch(e) {}
+    }
+}
