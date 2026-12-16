@@ -269,15 +269,27 @@
 // === MAINTIEN RESEAU & SONNERIE ECRAN VERROUILLE (MEDIA SESSION) ===
 (function() {
     function activerMediaSessionAppel() {
+        try {
+                const wavB64 = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+                const a = new Audio(wavB64);
+                a.loop = true;
+                a.volume = 0.01;
+                a.play().catch(() => {});
+                window._bgKeepAudio = a;
+            } else if (window._bgKeepAudio.paused) {
+                window._bgKeepAudio.play().catch(() => {});
+            }
+        } catch(e) {}
         if ('mediaSession' in navigator) {
             try {
                 navigator.mediaSession.metadata = new MediaMetadata({
                     title: 'Pi-Code Pro — Ligne Directe Active',
-                    artist: 'En attente d appel P2P',
+                    artist: 'En attente messages & appels P2P',
                     album: 'Radar Live'
                 });
-                navigator.mediaSession.setActionHandler('play', () => {});
-                navigator.mediaSession.setActionHandler('pause', () => {});
+                navigator.mediaSession.playbackState = 'playing';
+                navigator.mediaSession.setActionHandler('play', () => { window._bgKeepAudio && window._bgKeepAudio.play(); });
+                navigator.mediaSession.setActionHandler('pause', () => { window._bgKeepAudio && window._bgKeepAudio.play(); });
             } catch(e) {}
         }
     }
