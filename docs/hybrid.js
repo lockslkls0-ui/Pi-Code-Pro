@@ -932,6 +932,21 @@ async function envoyerLiveCible() {
     }
     ajouterMsgThread(destId, window._targetPeer.user, {dir:'out', type:'PICODE', wavB64:b64, heure: heure + (isDestOn ? '' : ' ⏳')}, false);
 }
+
+async function testerAutoPing() {
+    const res = document.getElementById('res');
+    if (!window._mqttClient || !window._mqttClient.connected) {
+        res.innerText = '🔄 Connexion au Radar en cours... Reessaie dans 2s.';
+        initRadarHybride();
+        return;
+    }
+    const myPub = await getMonPubId();
+    const pseudo = (localStorage.getItem('picode_pseudo') || 'Moi').trim();
+    const pkt = { type: 'TEXTE', from: pseudo + ' (Test)', fromId: myPub, texte: '✅ Test Radar & Notifications OK !', mTs: Date.now() };
+    window._mqttClient.publish(getCanalRadar() + '/inbox/' + myPub, JSON.stringify(pkt), { qos: 0 });
+    res.innerText = '📡 Ping envoye sur ton canal #' + myPub.slice(0,6) + '...';
+}
+
 async function envoyerClairCible() {
     const res = document.getElementById('res'), box = document.getElementById('msgIn'), txt = (box?.value || '').trim();
     if (!window._targetPeer) { res.innerText = '⚠️ Selectionne d abord une cible dans le Radar !'; return; }
@@ -1251,23 +1266,20 @@ async function initRadarHybride() {
     cl.on('connect', async () => {
         const curPub = await getMonPubId();
         window._myPubId = curPub;
-        cl.subscribe(canal + '/presence/+'); cl.subscribe(canal + '/directory'); cl.subscribe(canal + '/directory_req'); cl.publish(canal + '/directory_req', JSON.stringify({ reqBy: curPub })); setTimeout(diffuserAnnuaireGlobal, 1500);
+        cl.subscribe(canal + '/presence/+');
+        cl.subscribe(canal + '/directory');
+        cl.subscribe(canal + '/directory_req');
         cl.subscribe(canal + '/inbox/' + curPub);
-        const fallbackPid = localStorage.getItem('picode_pub_id');
-        if (fallbackPid && fallbackPid !== curPub) cl.subscribe(canal + '/inbox/' + fallbackPid);
+        const fbId = localStorage.getItem('picode_pub_id');
+        if (fbId && fbId !== curPub) cl.subscribe(canal + '/inbox/' + fbId);
         cl.subscribe(canal + '/parrain/' + curPub.slice(0, 6));
         cl.subscribe(canal + '/sync/' + curPub);
         cl.subscribe('picode/global/unique_picones/+');
+        cl.publish(canal + '/directory_req', JSON.stringify({ reqBy: curPub }));
+        setTimeout(diffuserAnnuaireGlobal, 1200);
         publierPresenceLive();
         rendreListeJoueurs();
         majStatutReseau();
-        const wRef = getEtatPoints().saved;
-        if (wRef.parrainUsed && !wRef.parrainNotified) {
-            cl.publish(canal + '/parrain/' + wRef.parrainUsed, JSON.stringify({ fromId: curPub, fromUser: (localStorage.getItem('picode_pseudo') || 'Anonyme').trim(), ts: Date.now() }));
-            wRef.parrainNotified = true;
-            sauverWallet(wRef);
-        }
-        setTimeout(envoyerSyncCompte, 1500);
     });
     cl.on('close', majStatutReseau);
     cl.on('offline', majStatutReseau);
