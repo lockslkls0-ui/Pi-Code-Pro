@@ -698,7 +698,7 @@ async function publierPresenceLive() {
     const st = isAuth ? JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}') : {gen:0,lvl:[]};
     const pubId = await getMonPubId(); window._myPubId = pubId;
     const { pubJwk: ecdhPub } = await getEcdhKeyPair(); const { privKey: idPriv, pubB64: idPubB64 } = await getCessionKeyPair(); const idPubJwk = JSON.parse(new TextDecoder().decode(b64uToU8(idPubB64))); const pTs = Date.now(); const pSig = u8ToB64u(new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, idPriv, new TextEncoder().encode('PICODE_PRES::' + pubId + '::' + p + '::' + pTs))));
-    const wPres = getEtatPoints().saved; const cadreVip = isAuth ? (wPres.cadre || '') : ''; const auraVip = isAuth ? (wPres.aura || '') : ''; window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), cadre:cadreVip, aura:auraVip, blason:isAuth ? (window._monBlasonData || null) : null, ecdhPub, idPubJwk, pSig, certifs:getMesSceauxCertifies().slice(0, 12), ts:pTs}), { retain: isAuth });
+    const wPres = getEtatPoints().saved; const cadreVip = isAuth ? (wPres.cadre || '') : ''; const auraVip = isAuth ? (wPres.aura || '') : ''; window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), cadre:cadreVip, aura:auraVip, blason:isAuth ? (window._monBlasonData || null) : null, certifs:getMesSceauxCertifies().slice(0, 12), ts:Date.now()}), { retain: isAuth });
 }
 function hasNotifApi() {
     return (typeof Notification !== 'undefined') || ('serviceWorker' in navigator && 'PushManager' in window);
@@ -937,32 +937,20 @@ async function envoyerClairCible() {
     if (!window._targetPeer) { res.innerText = '⚠️ Selectionne d abord une cible dans le Radar !'; return; }
     if (!txt) { res.innerText = '⚠️ Ecris un message d abord !'; return; }
     if (!window._mqttClient || !window._mqttClient.connected) {
-        res.innerText = '🔄 Reconnexion au Radar en cours... Reessaie dans 2 secondes.';
+        res.innerText = '🔄 Connexion au Radar en cours... Reessaie dans 2 secondes.';
         initRadarHybride();
         return;
     }
-    try {
-        const isAuth = Boolean(localStorage.getItem('picode_pseudo') && localStorage.getItem('picode_acc_hash'));
-        const from = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
-        const fromId = await getMonPubId();
-        const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
-        const destId = resoudreTargetPubId(window._targetPeer);
-        const rawPkt = {type:'TEXTE', from, fromId, texte:txt};
-        let e2eWrap = null;
-        try { e2eWrap = await e2eEncryptObj(rawPkt, getPeerEcdhPub(destId)); } catch(e) {}
-        let pkt = e2eWrap ? Object.assign({ from, fromId }, e2eWrap) : rawPkt;
-        try { pkt = await signerEnveloppeInbox(pkt, destId); } catch(e) {}
-        window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify(pkt), { qos: 1 }, (err) => {
-            if (err) res.innerText = '❌ Erreur reseau MQTT : ' + err.message;
-        });
-        const isDestOn = Boolean(window._livePeers && window._livePeers[destId] && (Date.now() - window._livePeers[destId].ts < 45000));
-        if (!isDestOn) mettreEnFileAttente(destId, window._targetPeer.user, pkt);
-        res.innerText = '✅ Message envoye a ' + window._targetPeer.user + ' (#' + destId.slice(0,6) + ') !';
-        ajouterMsgThread(destId, window._targetPeer.user, {dir:'out', type:'TEXTE', texte:txt, heure}, false);
-        box.value = '';
-    } catch(err) {
-        res.innerText = '❌ Echec envoi : ' + (err.message || err);
-    }
+    const isAuth = Boolean(localStorage.getItem('picode_pseudo') && localStorage.getItem('picode_acc_hash'));
+    const from = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
+    const fromId = await getMonPubId();
+    const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+    const destId = resoudreTargetPubId(window._targetPeer);
+    const pkt = { type: 'TEXTE', from, fromId, texte: txt, mTs: Date.now() };
+    window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify(pkt), { qos: 0 });
+    res.innerText = '✅ Message envoye a ' + window._targetPeer.user + ' (#' + destId.slice(0,6) + ') !';
+    ajouterMsgThread(destId, window._targetPeer.user, {dir:'out', type:'TEXTE', texte:txt, heure}, false);
+    box.value = '';
 }
 function ouvrirConversation(peerId) {
     window._activeThread = peerId;
@@ -1331,30 +1319,29 @@ async function initRadarHybride() {
                 });
             }
             else if (tp.includes('/sync/')) { fusionnerSyncCompte(d); }
-            else if (tp.includes('/inbox/') && (d.e2e || d.wavB64 || d.texte || d.type === 'MEDIA_CHUNK' || (d.imgUrl && String(d.imgUrl).startsWith('data:image/')))) {
+            else if (tp.includes('/inbox/')) {
                 (async () => {
-                    const authSt = await verifierEnveloppeInbox(d, curPub); const warnTag = authSt === 'FORGED' ? ' ⚠️' : '';
                     if (d.e2e) {
                         const decObj = await e2eDecryptObj(d);
-                        if (!decObj) return;
-                        d = Object.assign({}, d, decObj);
+                        if (decObj) d = Object.assign({}, d, decObj);
                     }
-                    if (getSocialLists().blocked.includes(d.fromId)) return;
+                    if (!d.wavB64 && !d.texte && d.type !== 'MEDIA_CHUNK' && !d.imgUrl && !d.fileUrl) return;
+                    if (d.fromId && getSocialLists().blocked.includes(d.fromId)) return;
                     if (d.type === 'MEDIA_CHUNK' && d.fid && typeof d.idx === 'number' && d.tot > 0 && d.tot <= 120) {
                         window._chunkBox = window._chunkBox || {};
                         const key = d.fromId + '_' + d.fid;
-                        const b = window._chunkBox[key] || { parts: new Array(d.tot), got: 0, tot: d.tot };
+                        const b = window._chunkBox[key] || { parts: new Array(d.tot), got: 0, tot: d.tot, ts: Date.now() };
                         if (!b.parts[d.idx]) { b.parts[d.idx] = String(d.part || ''); b.got++; }
                         window._chunkBox[key] = b;
-                        if (String(d.part || '').length > 200000) return; const nowC = Date.now(); Object.keys(window._chunkBox).forEach(k => { if (nowC - (window._chunkBox[k].ts || 0) > 120000) delete window._chunkBox[k]; }); b.ts = b.ts || nowC; if (b.got < b.tot) return;
+                        if (b.got < b.tot) return;
                         delete window._chunkBox[key];
                         const fullUrl = b.parts.join('');
                         if (!fullUrl.startsWith('data:')) return;
                         d = { type: 'MEDIA_FILE', from: d.from, fromId: d.fromId, fileUrl: fullUrl, nom: d.nom, mime: d.mime, tailleKo: d.tailleKo };
                     }
-                const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}) + warnTag;
-                const item = (d.type === 'MEDIA_FILE' && d.fileUrl && String(d.fileUrl).startsWith('data:')) ? {dir:'in', type:'MEDIA_FILE', fileUrl:d.fileUrl, nom:d.nom||'fichier', mime:d.mime||'', tailleKo:d.tailleKo||0, heure} : (d.type === 'MEDIA_IMG' && d.imgUrl && String(d.imgUrl).startsWith('data:image/') ? {dir:'in', type:'MEDIA_IMG', imgUrl: d.imgUrl, nom: d.nom || 'visuel.png', heure} : (d.type === 'TEXTE' ? {dir:'in', type:'TEXTE', texte: d.texte, heure} : {dir:'in', type:'PICODE', wavB64: d.wavB64, heure}));
-                ajouterMsgThread(d.fromId, d.from, item, true); envoyerSyncCompte();
+                    const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+                    const item = (d.type === 'MEDIA_FILE' && d.fileUrl && String(d.fileUrl).startsWith('data:')) ? {dir:'in', type:'MEDIA_FILE', fileUrl:d.fileUrl, nom:d.nom||'fichier', mime:d.mime||'', tailleKo:d.tailleKo||0, heure} : (d.type === 'MEDIA_IMG' && d.imgUrl && String(d.imgUrl).startsWith('data:image/') ? {dir:'in', type:'MEDIA_IMG', imgUrl: d.imgUrl, nom: d.nom || 'visuel.png', heure} : (d.type === 'TEXTE' ? {dir:'in', type:'TEXTE', texte: d.texte, heure} : {dir:'in', type:'PICODE', wavB64: d.wavB64, heure}));
+                    ajouterMsgThread(d.fromId || 'peer', d.from || 'Contact', item, true);
                 })();
             }
         } catch(e) {}
