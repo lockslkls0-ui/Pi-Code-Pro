@@ -724,6 +724,7 @@ async function validerCompte() {
     localStorage.setItem('picode_acc_hash', hex);
     document.getElementById('pseudoIn').value = u + ' [Verifie]'; document.getElementById('accPass').value = ''; if(document.getElementById('accPassConfirm')) document.getElementById('accPassConfirm').value = '';
     await majPasseport();
+    if (typeof reconnexionRadarCompte === 'function') await reconnexionRadarCompte();
     ouvrirProfil();
 }
 async function changerMdpCompte() {
@@ -755,6 +756,7 @@ async function modeAnonyme() {
     document.getElementById('accUser').value = '';
     document.getElementById('accPass').value = '';
     await majPasseport();
+    if (typeof reconnexionRadarCompte === 'function') await reconnexionRadarCompte();
     ouvrirProfil();
 }
 async function sauverCompteFichier() {
@@ -809,7 +811,7 @@ async function chargerCompteFichier(ev) {
         if (typeof rendreListeJoueurs === 'function') rendreListeJoueurs();
         if (typeof rendreInboxLive === 'function') rendreInboxLive();
         if (typeof rendreGalerieEditionsLimitees === 'function') rendreGalerieEditionsLimitees();
-        await majPasseport(); ouvrirProfil();
+        await majPasseport(); if (typeof reconnexionRadarCompte === 'function') await reconnexionRadarCompte(); ouvrirProfil();
         alert('✅ Coffre-fort du compte ' + obj.user + ' restaure (messages, amis, points et sceaux) !');
     } catch(e) { alert('Fichier compte invalide.'); }
     ev.target.value = '';

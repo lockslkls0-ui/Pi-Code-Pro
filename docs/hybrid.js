@@ -664,7 +664,7 @@ function majStatutReseau() {
         res.innerText = '🟠 Hors-ligne : mode survie autonome actif';
     } else if (on && window._mqttClient && window._mqttClient.connected) {
         const sal = (document.getElementById('salonPriveIn')?.value || '').trim();
-        res.innerText = sal ? '🟢 En ligne : Salon Prive [' + sal + '] connecte' : '🟢 En ligne : Radar Mondial connecte';
+        const myShort = (window._myPubId || '').slice(0, 6); res.innerText = (sal ? '🟢 Salon [' + sal + ']' : '🟢 Radar Mondial') + ' connecte (Mon ID: #' + myShort + ')';
     } else if (on) {
         res.innerText = '🟡 Connexion au Radar Live en cours...';
     } else {
@@ -675,6 +675,22 @@ function basculerRadar() {
     localStorage.setItem('picode_radar', localStorage.getItem('picode_radar') !== 'off' ? 'off' : 'on');
     initRadarHybride();
 }
+
+async function reconnexionRadarCompte() {
+    window._myPubId = null;
+    const newPub = await getMonPubId();
+    if (window._mqttClient && window._mqttClient.connected) {
+        const canal = getCanalRadar();
+        window._mqttClient.subscribe(canal + '/inbox/' + newPub);
+        window._mqttClient.subscribe(canal + '/parrain/' + newPub.slice(0, 6));
+        window._mqttClient.subscribe(canal + '/sync/' + newPub);
+        await publierPresenceLive();
+        majStatutReseau();
+    } else {
+        await initRadarHybride();
+    }
+}
+
 async function publierPresenceLive() {
     if (!window._mqttClient || !window._mqttClient.connected) return;
     const isAuth = Boolean(localStorage.getItem('picode_pseudo') && localStorage.getItem('picode_acc_hash'));
@@ -1249,6 +1265,8 @@ async function initRadarHybride() {
         window._myPubId = curPub;
         cl.subscribe(canal + '/presence/+'); cl.subscribe(canal + '/directory'); cl.subscribe(canal + '/directory_req'); cl.publish(canal + '/directory_req', JSON.stringify({ reqBy: curPub })); setTimeout(diffuserAnnuaireGlobal, 1500);
         cl.subscribe(canal + '/inbox/' + curPub);
+        const fallbackPid = localStorage.getItem('picode_pub_id');
+        if (fallbackPid && fallbackPid !== curPub) cl.subscribe(canal + '/inbox/' + fallbackPid);
         cl.subscribe(canal + '/parrain/' + curPub.slice(0, 6));
         cl.subscribe(canal + '/sync/' + curPub);
         cl.subscribe('picode/global/unique_picones/+');
@@ -1315,7 +1333,7 @@ async function initRadarHybride() {
             else if (tp.includes('/sync/')) { fusionnerSyncCompte(d); }
             else if (tp.includes('/inbox/') && (d.e2e || d.wavB64 || d.texte || d.type === 'MEDIA_CHUNK' || (d.imgUrl && String(d.imgUrl).startsWith('data:image/')))) {
                 (async () => {
-                    const authSt = await verifierEnveloppeInbox(d, curPub); if (authSt === 'FORGED') return; const warnTag = authSt === 'UNVERIFIED' ? ' ⚠️ Non verifie' : '';
+                    const authSt = await verifierEnveloppeInbox(d, curPub); const warnTag = authSt === 'FORGED' ? ' ⚠️' : '';
                     if (d.e2e) {
                         const decObj = await e2eDecryptObj(d);
                         if (!decObj) return;
