@@ -672,7 +672,7 @@ async function publierPresenceLive() {
     const st = isAuth ? JSON.parse(localStorage.getItem('picode_stats') || '{"gen":0,"lvl":[]}') : {gen:0,lvl:[]};
     const pubId = await getMonPubId(); window._myPubId = pubId;
     const { pubJwk: ecdhPub } = await getEcdhKeyPair(); const { privKey: idPriv, pubB64: idPubB64 } = await getCessionKeyPair(); const idPubJwk = JSON.parse(new TextDecoder().decode(b64uToU8(idPubB64))); const pTs = Date.now(); const pSig = u8ToB64u(new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, idPriv, new TextEncoder().encode('PICODE_PRES::' + pubId + '::' + p + '::' + pTs))));
-    const wPres = getEtatPoints().saved; const cadreVip = isAuth ? (wPres.cadre || '') : ''; const auraVip = isAuth ? (wPres.aura || '') : ''; window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), cadre:cadreVip, aura:auraVip, blason:isAuth ? (window._monBlasonData || null) : null, ecdhPub, idPubJwk, pSig, certifs:getMesSceauxCertifies().slice(0, 12), ts:pTs}));
+    const wPres = getEtatPoints().saved; const cadreVip = isAuth ? (wPres.cadre || '') : ''; const auraVip = isAuth ? (wPres.aura || '') : ''; window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), cadre:cadreVip, aura:auraVip, blason:isAuth ? (window._monBlasonData || null) : null, ecdhPub, idPubJwk, pSig, certifs:getMesSceauxCertifies().slice(0, 12), ts:pTs}), { retain: isAuth });
 }
 function majBtnNotif() {
     const b = document.getElementById('btnNotifPerm');
@@ -1246,7 +1246,7 @@ async function initRadarHybride() {
             if (d.fromId && !isHexId(d.fromId)) return;
             if (tp.endsWith('/directory_req') && d.reqBy !== window._myPubId) { diffuserAnnuaireGlobal(); }
             else if (tp.endsWith('/directory') && d.sender !== window._myPubId) { fusionnerAnnuaireGlobal(d.list); }
-            else if (tp.includes('/presence/')) { if (d.ts && Math.abs(Date.now() - d.ts) > 120000) return; if ((d.ecdhPub || d.verified) && (!d.idPubJwk || !d.pSig || !d.ts)) return; if (d.idPubJwk && d.pSig && d.ts) { try { const vk = await crypto.subtle.importKey('jwk', d.idPubJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']); const okP = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, vk, b64uToU8(d.pSig), new TextEncoder().encode('PICODE_PRES::' + d.pubId + '::' + d.user + '::' + d.ts)); if (!okP) return; } catch(e) { return; } }
+            else if (tp.includes('/presence/')) { if (d.ts && Math.abs(Date.now() - d.ts) > 86400000) return; // Tolérance présence mobile if (d.idPubJwk && d.pSig && d.ts) { try { const vk = await crypto.subtle.importKey('jwk', d.idPubJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']); const okP = await crypto.subtle.verify({ name: 'ECDSA', hash: 'SHA-256' }, vk, b64uToU8(d.pSig), new TextEncoder().encode('PICODE_PRES::' + d.pubId + '::' + d.user + '::' + d.ts)); if (!okP) return; } catch(e) { return; } }
                 if (d.user && d.user.toLowerCase() !== 'anonyme') {
                     Object.keys(window._livePeers).forEach(k => { if (k !== d.pubId && (window._livePeers[k]?.user || '').toLowerCase() === d.user.toLowerCase()) delete window._livePeers[k]; });
                 }
