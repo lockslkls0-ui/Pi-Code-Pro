@@ -681,11 +681,19 @@ function majBtnNotif() {
     else if (Notification.permission === 'denied') { b.innerText = '🔕 Bloquees'; b.style.background = '#64748b'; b.style.color = '#fff'; }
 }
 async function demanderPermNotif() {
-    if (!('Notification' in window)) { alert('Notifications non supportees sur ce navigateur.'); return; }
+    if (!('Notification' in window)) { alert('Notifications non supportees sur ce navigateur (sur iPhone, ajoute d abord l app a l ecran d accueil).'); return; }
+    if (Notification.permission === 'denied') {
+        alert('🔕 Les notifications sont bloquees par ton navigateur.\n\nPour les reactiver : clique sur l icone cadenas/parametres a gauche de l adresse du site (lockslkls0-ui.github.io) -> Autorisations -> Notifications -> Autoriser.');
+        majBtnNotif();
+        return;
+    }
     const perm = await Notification.requestPermission();
     majBtnNotif();
     if (perm === 'granted') {
-        envoyerNotifSysteme('Pi-Code Pro', 'Alertes systeme activees ! Vous recevrez les notifications meme en arriere-plan.', null);
+        jouerNotifSonore();
+        envoyerNotifSysteme('Pi-Code Pro', 'Alertes systeme activees !', null);
+    } else {
+        alert('⚠️ Autorisation non accordee (' + perm + '). Les alertes sonores et popups internes restent actifs.');
     }
 }
 async function envoyerNotifSysteme(titre, corps, peerId) {
@@ -879,12 +887,12 @@ async function envoyerLiveCible() {
     const destId = resoudreTargetPubId(window._targetPeer);
     const pkt = await signerEnveloppeInbox({type:'PICODE', from, fromId, wavB64:b64}, destId);
     const isDestOn = Boolean(window._livePeers && window._livePeers[destId] && (Date.now() - window._livePeers[destId].ts < 45000));
+    window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify(pkt));
     if (isDestOn) {
-        window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify(pkt));
         document.getElementById('res').innerText = '⚡ Pi-Code envoye en direct a ' + window._targetPeer.user + ' !';
     } else {
         mettreEnFileAttente(destId, window._targetPeer.user, pkt);
-        document.getElementById('res').innerText = '⏳ ' + window._targetPeer.user + ' est hors-ligne : Pi-Code stocke et remis des sa connexion !';
+        document.getElementById('res').innerText = '📡 Pi-Code transmis sur le canal de ' + window._targetPeer.user + ' !';
     }
     ajouterMsgThread(destId, window._targetPeer.user, {dir:'out', type:'PICODE', wavB64:b64, heure: heure + (isDestOn ? '' : ' ⏳')}, false);
 }
@@ -903,12 +911,12 @@ async function envoyerClairCible() {
     // Envoi fluide meme si cle E2E absente
     const pkt = await signerEnveloppeInbox(e2eWrap ? Object.assign({ from, fromId }, e2eWrap) : rawPkt, destId);
     const isDestOn = Boolean(window._livePeers && window._livePeers[destId] && (Date.now() - window._livePeers[destId].ts < 45000));
+    window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify(pkt));
     if (isDestOn) {
-        window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify(pkt));
         document.getElementById('res').innerText = '💬 Message remis en direct a ' + window._targetPeer.user + ' !';
     } else {
         mettreEnFileAttente(destId, window._targetPeer.user, pkt);
-        document.getElementById('res').innerText = '⏳ ' + window._targetPeer.user + ' est hors-ligne : message mis en attente (remis des son retour) !';
+        document.getElementById('res').innerText = '📡 Message transmis sur le canal de ' + window._targetPeer.user + ' (et garde en relais) !';
     }
     ajouterMsgThread(destId, window._targetPeer.user, {dir:'out', type:'TEXTE', texte:txt, heure: heure + (isDestOn ? '' : ' ⏳')}, false);
     box.value = '';
