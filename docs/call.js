@@ -2,8 +2,8 @@
 (function() {
     const ICE_CFG = {
         iceServers: Array.of(
-            { urls: 'stun:https://google.com' },
-            { urls: 'stun:https://google.com' }
+            { urls: 'stun:https://cloudflare.com' },
+            { urls: 'stun:https://cloudflare.com' }
         )
     };
 
