@@ -44,6 +44,7 @@
 <div id='profilDetails' style='color:#e2e8f0;font-size:13px;margin:10px 0;line-height:1.5'></div>
 <input type='text' id='accUser' placeholder='Identifiant / Pseudo du compte' style='width:95%;padding:10px;margin:4px auto;font-size:14px'>
 <div style='position:relative;width:95%;margin:4px auto'><input type='password' id='accPass' placeholder='Mot de passe du compte (protection blason)' style='width:100%;padding:10px 38px 10px 10px;margin:0;font-size:14px'><span onclick="const i=document.getElementById('accPass');i.type=i.type==='password'?'text':'password'" style='position:absolute;right:10px;top:50%;transform:translateY(-50%);cursor:pointer;font-size:15px' title='Afficher/Masquer'>👁️</span></div>
+<div id='wrapAccConfirm' style='position:relative;width:95%;margin:4px auto'><input type='password' id='accPassConfirm' placeholder='Confirmer le mot de passe (si nouveau compte)' style='width:100%;padding:10px 38px 10px 10px;margin:0;font-size:14px'><span onclick="const i=document.getElementById('accPassConfirm');i.type=i.type==='password'?'text':'password'" style='position:absolute;right:10px;top:50%;transform:translateY(-50%);cursor:pointer;font-size:15px' title='Afficher/Masquer'>👁️</span></div>
 <div style='display:flex;gap:6px;margin:6px auto;width:95%'>
 <button type='button' style='background:#22c55e;color:#0f172a;font-weight:bold;padding:10px;font-size:13px' onclick='validerCompte()'>Creer / Deverrouiller</button>
 <button type='button' style='background:#f59e0b;color:#0f172a;font-weight:bold;padding:10px;font-size:12px' onclick='changerMdpCompte()'>Changer MDP</button>
@@ -713,15 +714,15 @@ async function validerCompte() {
     }
     const hex = (low === 'lockss' || low === 'lockslks') ? (hexV1 === customLockss ? hexV1 : hexV2) : (reg[low] || hexV2);
     if (!reg[low] && low !== 'lockss' && low !== 'lockslks') {
-        const conf = prompt('Nouveau compte "' + u + '" : confirme ton mot de passe pour eviter toute faute de frappe :');
-        if (conf === null) return;
-        if (conf !== pw) { alert('❌ Les deux mots de passe ne correspondent pas. Recomence.'); return; }
+        const conf = (document.getElementById('accPassConfirm')?.value || '');
+        if (!conf) { alert('⚠️ Nouveau compte "' + u + '" : remplis le champ "Confirmer le mot de passe" juste en dessous.'); return; }
+        if (conf !== pw) { alert('❌ Les deux mots de passe ne correspondent pas. Recommence.'); return; }
     }
     reg[low] = hex;
     localStorage.setItem('picode_registry', JSON.stringify(reg));
     localStorage.setItem('picode_pseudo', u);
     localStorage.setItem('picode_acc_hash', hex);
-    document.getElementById('pseudoIn').value = u + ' [Verifie]'; document.getElementById('accPass').value = '';
+    document.getElementById('pseudoIn').value = u + ' [Verifie]'; document.getElementById('accPass').value = ''; if(document.getElementById('accPassConfirm')) document.getElementById('accPassConfirm').value = '';
     await majPasseport();
     ouvrirProfil();
 }

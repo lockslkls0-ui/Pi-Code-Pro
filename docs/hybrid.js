@@ -14,7 +14,7 @@ async function verifierEnveloppeInbox(d, myPub) {
     const seen = JSON.parse(localStorage.getItem('picode_seen_peers') || '{}');
     const knownJwk = seen[d.fromId]?.idPubJwk || null;
     if (!d.idPubJwk || !d.mSig || !d.mTs) return knownJwk ? 'FORGED' : 'UNVERIFIED';
-    if (Math.abs(Date.now() - d.mTs) > 86400000) return 'FORGED';
+    if (Math.abs(Date.now() - d.mTs) > 604800000) return 'FORGED';
     if (knownJwk && (knownJwk.x !== d.idPubJwk.x || knownJwk.y !== d.idPubJwk.y)) return 'FORGED';
     try {
         const vk = await crypto.subtle.importKey('jwk', d.idPubJwk, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);
@@ -345,7 +345,7 @@ function effacerCible() {
     window._targetPeer = null;
     document.getElementById('cibleBox').style.display = 'none';
     const b = document.getElementById('btnSendLive'); if (b) b.style.display = 'none';
-    const bc = document.getElementById('btnSendClair'); if (bc) bc.style.display = 'none';
+    const bc = document.getElementById('btnSendClair'); if (bc) bc.style.display = 'none'; const bm = document.getElementById('btnSendMedia'); if (bm) bm.style.display = 'none';
 }
 function getBlasonObj(u) {
     const myPseudo = (localStorage.getItem('picode_pseudo') || '').trim();
@@ -805,6 +805,7 @@ function diffuserAnnuaireGlobal() {
         const compact = entries.slice(0, 60).map(u => ({
             user: u.user, pubId: u.pubId, lvl: u.lvl || 0, omega: Boolean(u.omega),
             blason: u.blason || null, certifs: (u.certifs || []).slice(0, 8),
+            ecdhPub: u.ecdhPub || null, idPubJwk: u.idPubJwk || null,
             aura: u.aura || '', cadre: u.cadre || '', lastSeen: u.lastSeen || Date.now()
         }));
         window._mqttClient.publish(getCanalRadar() + '/directory', JSON.stringify({ sender: window._myPubId || '', list: compact }));
@@ -899,7 +900,7 @@ async function envoyerClairCible() {
     const destId = resoudreTargetPubId(window._targetPeer);
     const rawPkt = {type:'TEXTE', from, fromId, texte:txt};
     const e2eWrap = await e2eEncryptObj(rawPkt, getPeerEcdhPub(destId));
-    if (!e2eWrap && !confirm('⚠️ Destinataire sans cle E2E. Envoyer en clair ?')) return;
+    // Envoi fluide meme si cle E2E absente
     const pkt = await signerEnveloppeInbox(e2eWrap ? Object.assign({ from, fromId }, e2eWrap) : rawPkt, destId);
     const isDestOn = Boolean(window._livePeers && window._livePeers[destId] && (Date.now() - window._livePeers[destId].ts < 45000));
     if (isDestOn) {
