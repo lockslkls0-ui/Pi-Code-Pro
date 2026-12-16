@@ -78,6 +78,25 @@
         window._ringTimer = setInterval(bip, 2200);
     }
 
+    function jouerTonaliteAttente() {
+        stopperSonnerieAppel();
+        const tuut = () => {
+            try {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                const ctx = new AC();
+                const osc = ctx.createOscillator(), g = ctx.createGain();
+                osc.type = "sine";
+                osc.frequency.value = 440;
+                g.gain.setValueAtTime(0.08, ctx.currentTime);
+                g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.9);
+                osc.connect(g); g.connect(ctx.destination);
+                osc.start(); osc.stop(ctx.currentTime + 0.9);
+            } catch(e) {}
+        };
+        tuut();
+        window._ringTimer = setInterval(tuut, 3000);
+    }
+
     function stopperSonnerieAppel() {
         if (window._ringTimer) { clearInterval(window._ringTimer); window._ringTimer = null; }
     }
@@ -148,6 +167,7 @@
             const offer = await pc.createOffer();
             await pc.setLocalDescription(offer);
             await envoyerSignalRtc(destId, { rtcKind: 'OFFER', sdp: offer, withVideo });
+            jouerTonaliteAttente();
         } catch (err) {
             document.getElementById('callSubStatus').innerText = '❌ Acces Micro/Camera refuse : ' + err.message;
             setTimeout(() => terminerAppel(true), 2200);
@@ -218,6 +238,7 @@
             jouerSonnerieAppel();
             if (typeof envoyerNotifSysteme === 'function') envoyerNotifSysteme((d.withVideo ? '📹 Appel Video' : '📞 Appel Vocal') + ' de ' + window._callPeerName, 'Appuie pour decrocher', d.fromId);
         } else if (d.rtcKind === 'ANSWER' && window._rtcPeer) {
+            stopperSonnerieAppel();
             await window._rtcPeer.setRemoteDescription(new RTCSessionDescription(d.sdp));
             document.getElementById('callSubStatus').innerText = '🟢 En communication...';
         } else if (d.rtcKind === 'CANDIDATE' && window._rtcPeer && d.candidate) {
