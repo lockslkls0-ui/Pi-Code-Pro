@@ -109,13 +109,23 @@ const SCEAUX_CERTIFIES = [
 async function getMonPubId() {
     const ps = (localStorage.getItem('picode_pseudo') || '').trim().toLowerCase();
     const ah = localStorage.getItem('picode_acc_hash') || '';
+    if (ps && ah && window.crypto && crypto.subtle) {
+        try {
+            const norm = ps.startsWith('lockslks') ? 'lockss' : ps;
+            const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('PICODE_ACC::' + norm + ':' + ah));
+            return (window._myPubId = Array.from(new Uint8Array(buf)).slice(0,8).map(b => b.toString(16).padStart(2,'0')).join('').toUpperCase());
+        } catch(e) {}
+    }
     if (ps && ah) {
-        const norm = ps.startsWith('lockslks') ? 'lockss' : ps;
-        const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('PICODE_ACC::' + norm + ':' + ah));
-        return (window._myPubId = Array.from(new Uint8Array(buf)).slice(0,8).map(b => b.toString(16).padStart(2,'0')).join('').toUpperCase());
+        let h = 2166136261; const s = ps + ':' + ah;
+        for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+        return (window._myPubId = ((h >>> 0).toString(16).padStart(8, '0') + 'A1B2C3D4').slice(0, 16).toUpperCase());
     }
     let pid = localStorage.getItem('picode_pub_id');
-    if (!pid) { pid = Array.from(crypto.getRandomValues(new Uint8Array(8)), b => b.toString(16).padStart(2,'0')).join('').toUpperCase(); localStorage.setItem('picode_pub_id', pid); }
+    if (!pid) {
+        pid = Array.from({length: 16}, () => Math.floor(Math.random()*16).toString(16)).join('').toUpperCase();
+        localStorage.setItem('picode_pub_id', pid);
+    }
     return pid;
 }
 const LOCKSS_ECDSA_PUB_JWK = {"kty":"EC","crv":"P-256","x":"m3QWdVxIihdA2Cn6f4w4OkfaYQ3D1yZr0TlXYwXVHRw","y":"tD32RxWZDkTJIMNH8-ofEUeDxl_VkVG1oTg1ir8lWxM","ext":true};
@@ -674,26 +684,36 @@ async function publierPresenceLive() {
     const { pubJwk: ecdhPub } = await getEcdhKeyPair(); const { privKey: idPriv, pubB64: idPubB64 } = await getCessionKeyPair(); const idPubJwk = JSON.parse(new TextDecoder().decode(b64uToU8(idPubB64))); const pTs = Date.now(); const pSig = u8ToB64u(new Uint8Array(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, idPriv, new TextEncoder().encode('PICODE_PRES::' + pubId + '::' + p + '::' + pTs))));
     const wPres = getEtatPoints().saved; const cadreVip = isAuth ? (wPres.cadre || '') : ''; const auraVip = isAuth ? (wPres.aura || '') : ''; window._mqttClient.publish(getCanalRadar() + '/presence/' + pubId, JSON.stringify({user:p, pubId, lvl:st.lvl.length, omega:st.lvl.includes(5), cadre:cadreVip, aura:auraVip, blason:isAuth ? (window._monBlasonData || null) : null, ecdhPub, idPubJwk, pSig, certifs:getMesSceauxCertifies().slice(0, 12), ts:pTs}), { retain: isAuth });
 }
+function hasNotifApi() {
+    return (typeof Notification !== 'undefined') || ('serviceWorker' in navigator && 'PushManager' in window);
+}
 function majBtnNotif() {
     const b = document.getElementById('btnNotifPerm');
-    if (!b || !('Notification' in window)) return;
-    if (Notification.permission === 'granted') { b.innerText = '🔔 Alertes : ON'; b.style.background = '#0ea5e9'; b.style.color = '#0f172a'; }
-    else if (Notification.permission === 'denied') { b.innerText = '🔕 Bloquees'; b.style.background = '#64748b'; b.style.color = '#fff'; }
+    if (!b) return;
+    if (typeof Notification !== 'undefined') {
+        if (Notification.permission === 'granted') { b.innerText = '🔔 Alertes : ON'; b.style.background = '#0ea5e9'; b.style.color = '#0f172a'; }
+        else if (Notification.permission === 'denied') { b.innerText = '🔕 Bloquees'; b.style.background = '#64748b'; b.style.color = '#fff'; }
+    } else if (localStorage.getItem('picode_inapp_notif') === 'on') {
+        b.innerText = '🔔 Alertes App : ON'; b.style.background = '#0ea5e9'; b.style.color = '#0f172a';
+    }
 }
 async function demanderPermNotif() {
-    if (!('Notification' in window)) { alert('Notifications non supportees sur ce navigateur (sur iPhone, ajoute d abord l app a l ecran d accueil).'); return; }
+    jouerNotifSonore();
+    localStorage.setItem('picode_inapp_notif', 'on');
+    if (typeof Notification === 'undefined') {
+        majBtnNotif();
+        alert('🔔 Alertes sonores + popups internes actives !\n(Astuce : pour les notifications Android/iOS ecran verrouille, ouvre https://github.io directement dans Chrome ou Safari et installe l app sur l ecran d accueil).');
+        return;
+    }
     if (Notification.permission === 'denied') {
-        alert('🔕 Les notifications sont bloquees par ton navigateur.\n\nPour les reactiver : clique sur l icone cadenas/parametres a gauche de l adresse du site (lockslkls0-ui.github.io) -> Autorisations -> Notifications -> Autoriser.');
+        alert('🔕 Les notifications sont bloquees par ton navigateur.\n\nClique sur le cadenas a gauche de l adresse du site -> Autorisations -> Notifications -> Autoriser.');
         majBtnNotif();
         return;
     }
     const perm = await Notification.requestPermission();
     majBtnNotif();
     if (perm === 'granted') {
-        jouerNotifSonore();
         envoyerNotifSysteme('Pi-Code Pro', 'Alertes systeme activees !', null);
-    } else {
-        alert('⚠️ Autorisation non accordee (' + perm + '). Les alertes sonores et popups internes restent actifs.');
     }
 }
 async function envoyerNotifSysteme(titre, corps, peerId) {
@@ -900,26 +920,33 @@ async function envoyerClairCible() {
     const res = document.getElementById('res'), box = document.getElementById('msgIn'), txt = (box?.value || '').trim();
     if (!window._targetPeer) { res.innerText = '⚠️ Selectionne d abord une cible dans le Radar !'; return; }
     if (!txt) { res.innerText = '⚠️ Ecris un message d abord !'; return; }
-    if (!window._mqttClient || !window._mqttClient.connected) { res.innerText = '⚠️ Radar Live non connecte'; return; }
-    const isAuth = Boolean(localStorage.getItem('picode_pseudo') && localStorage.getItem('picode_acc_hash'));
-    const from = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
-    const fromId = await getMonPubId();
-    const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
-    const destId = resoudreTargetPubId(window._targetPeer);
-    const rawPkt = {type:'TEXTE', from, fromId, texte:txt};
-    const e2eWrap = await e2eEncryptObj(rawPkt, getPeerEcdhPub(destId));
-    // Envoi fluide meme si cle E2E absente
-    const pkt = await signerEnveloppeInbox(e2eWrap ? Object.assign({ from, fromId }, e2eWrap) : rawPkt, destId);
-    const isDestOn = Boolean(window._livePeers && window._livePeers[destId] && (Date.now() - window._livePeers[destId].ts < 45000));
-    window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify(pkt));
-    if (isDestOn) {
-        document.getElementById('res').innerText = '💬 Message remis en direct a ' + window._targetPeer.user + ' !';
-    } else {
-        mettreEnFileAttente(destId, window._targetPeer.user, pkt);
-        document.getElementById('res').innerText = '📡 Message transmis sur le canal de ' + window._targetPeer.user + ' (et garde en relais) !';
+    if (!window._mqttClient || !window._mqttClient.connected) {
+        res.innerText = '🔄 Reconnexion au Radar en cours... Reessaie dans 2 secondes.';
+        initRadarHybride();
+        return;
     }
-    ajouterMsgThread(destId, window._targetPeer.user, {dir:'out', type:'TEXTE', texte:txt, heure: heure + (isDestOn ? '' : ' ⏳')}, false);
-    box.value = '';
+    try {
+        const isAuth = Boolean(localStorage.getItem('picode_pseudo') && localStorage.getItem('picode_acc_hash'));
+        const from = isAuth ? localStorage.getItem('picode_pseudo').trim() : 'Anonyme';
+        const fromId = await getMonPubId();
+        const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+        const destId = resoudreTargetPubId(window._targetPeer);
+        const rawPkt = {type:'TEXTE', from, fromId, texte:txt};
+        let e2eWrap = null;
+        try { e2eWrap = await e2eEncryptObj(rawPkt, getPeerEcdhPub(destId)); } catch(e) {}
+        let pkt = e2eWrap ? Object.assign({ from, fromId }, e2eWrap) : rawPkt;
+        try { pkt = await signerEnveloppeInbox(pkt, destId); } catch(e) {}
+        window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify(pkt), { qos: 1 }, (err) => {
+            if (err) res.innerText = '❌ Erreur reseau MQTT : ' + err.message;
+        });
+        const isDestOn = Boolean(window._livePeers && window._livePeers[destId] && (Date.now() - window._livePeers[destId].ts < 45000));
+        if (!isDestOn) mettreEnFileAttente(destId, window._targetPeer.user, pkt);
+        res.innerText = '✅ Message envoye a ' + window._targetPeer.user + ' (#' + destId.slice(0,6) + ') !';
+        ajouterMsgThread(destId, window._targetPeer.user, {dir:'out', type:'TEXTE', texte:txt, heure}, false);
+        box.value = '';
+    } catch(err) {
+        res.innerText = '❌ Echec envoi : ' + (err.message || err);
+    }
 }
 function ouvrirConversation(peerId) {
     window._activeThread = peerId;
