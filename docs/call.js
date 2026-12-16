@@ -265,3 +265,21 @@
     }
     setInterval(attacherEcouteRtc, 2000);
 })();
+
+// === MAINTIEN RESEAU & SONNERIE ECRAN VERROUILLE (MEDIA SESSION) ===
+(function() {
+    function activerMediaSessionAppel() {
+        if ('mediaSession' in navigator) {
+            try {
+                navigator.mediaSession.metadata = new MediaMetadata({
+                    title: 'Pi-Code Pro — Ligne Directe Active',
+                    artist: 'En attente d appel P2P',
+                    album: 'Radar Live'
+                });
+                navigator.mediaSession.setActionHandler('play', () => {});
+                navigator.mediaSession.setActionHandler('pause', () => {});
+            } catch(e) {}
+        }
+    }
+    document.addEventListener('click', activerMediaSessionAppel, { once: true });
+})();
