@@ -973,6 +973,9 @@ async function envoyerClairCible() {
     const msgId = Date.now() + '_' + Math.random().toString(36).slice(2, 7);
     const pkt = { type: 'TEXTE', from, fromId, texte: txt, mTs: Date.now(), msgId };
     window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify(pkt), { qos: 1 });
+    if (window._targetPeer && window._targetPeer.pubId && window._targetPeer.pubId !== destId) {
+        window._mqttClient.publish(getCanalRadar() + '/inbox/' + window._targetPeer.pubId, JSON.stringify(pkt), { qos: 1 });
+    }
     window._mqttClient.publish(getCanalRadar() + '/mailbox/' + destId + '/' + msgId, JSON.stringify(pkt), { qos: 1, retain: true });
     res.innerText = '✅ Message envoye a ' + window._targetPeer.user + ' !';
     ajouterMsgThread(destId, window._targetPeer.user, {dir:'out', type:'TEXTE', texte:txt, heure}, false);
@@ -1516,3 +1519,16 @@ async function activerAntiVeilleMobile() {
 }
 document.addEventListener('click', activerAntiVeilleMobile, { once: false });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') activerAntiVeilleMobile(); });
+
+setInterval(async () => {
+    if (window._mqttClient && window._mqttClient.connected && typeof getMonPubId === 'function') {
+        const cur = await getMonPubId();
+        if (window._subscribedInboxId !== cur) {
+            window._subscribedInboxId = cur;
+            window._myPubId = cur;
+            const c = getCanalRadar();
+            window._mqttClient.subscribe(c + '/inbox/' + cur);
+            window._mqttClient.subscribe(c + '/mailbox/' + cur + '/+');
+        }
+    }
+}, 3000);
