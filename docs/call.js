@@ -191,8 +191,7 @@
             await pc.setLocalDescription(answer);
             await envoyerSignalRtc(inc.fromId, { rtcKind: 'ANSWER', sdp: answer });
         } catch (err) {
-            document.getElementById('callSubStatus').innerText = '❌ Erreur micro/camera : ' + err.message;
-            setTimeout(() => terminerAppel(true), 2200);
+            document.getElementById('callSubStatus').innerText = '⚠️ Micro iOS bloque : ouvre le lien dans Safari (bouton aA -> Autoriser Micro).';
         }
     }
 
