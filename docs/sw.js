@@ -1,4 +1,4 @@
-const C = "picode-v1797414747";
+const C = "picode-v1797415975";
 const ASSETS = ['./', './index.html', './mqtt.min.js', './hybrid.js?v=1797412913', './qrcode.min.js', './manifest.json'];
 
 self.addEventListener("install", e => {
