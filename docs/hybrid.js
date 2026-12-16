@@ -971,9 +971,11 @@ async function envoyerClairCible() {
     const fromId = await getMonPubId();
     const heure = new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
     const destId = resoudreTargetPubId(window._targetPeer);
-    const pkt = { type: 'TEXTE', from, fromId, texte: txt, mTs: Date.now() };
-    window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify(pkt), { qos: 0 });
-    res.innerText = '✅ Message envoye a ' + window._targetPeer.user + ' (#' + destId.slice(0,6) + ') !';
+    const msgId = Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+    const pkt = { type: 'TEXTE', from, fromId, texte: txt, mTs: Date.now(), msgId };
+    window._mqttClient.publish(getCanalRadar() + '/inbox/' + destId, JSON.stringify(pkt), { qos: 1 });
+    window._mqttClient.publish(getCanalRadar() + '/mailbox/' + destId + '/' + msgId, JSON.stringify(pkt), { qos: 1, retain: true });
+    res.innerText = '✅ Message envoye & garde au chaud pour ' + window._targetPeer.user + ' !';
     ajouterMsgThread(destId, window._targetPeer.user, {dir:'out', type:'TEXTE', texte:txt, heure}, false);
     box.value = '';
 }
@@ -1507,31 +1509,88 @@ setInterval(() => {
     }
 }, 8000);
 
-// === BULLE FLOTTANTE ANTI-VEILLE & MAINTIEN EN ARRIERE-PLAN ===
-window._bulleActive = localStorage.getItem('picode_bulle_veille') === 'on';
+// === BULLE DE DISCUSSION DEPLACABLE + FENETRE FLOTTANTE ALWAYS-ON-TOP ===
 function initBulleActive() {
-    if (document.getElementById('picodeBubbleBtn')) return;
+    if (document.getElementById('picodeBubbleWrap')) return;
+    const wrap = document.createElement('div');
+    wrap.id = 'picodeBubbleWrap';
+    wrap.style.cssText = 'position:fixed;bottom:18px;right:16px;z-index:9997;display:flex;flex-direction:column;align-items:flex-end;gap:6px;touch-action:none';
+
     const b = document.createElement('div');
     b.id = 'picodeBubbleBtn';
-    b.onclick = basculerBulleActive;
-    b.title = 'Maintenir Pi-Code Pro actif en permanence (anti-veille)';
-    b.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:9997;background:#0f172a;border:2px solid #38bdf8;color:#f8fafc;padding:8px 12px;border-radius:999px;font-size:11px;font-weight:bold;box-shadow:0 6px 20px rgba(0,0,0,0.6);cursor:pointer;display:flex;align-items:center;gap:6px;user-select:none';
-    document.body.appendChild(b);
-    majVisuelBulle();
-    if (window._bulleActive) activerMaintienFond();
+    b.style.cssText = 'background:#0f172a;border:2px solid #22c55e;color:#f8fafc;padding:10px 14px;border-radius:999px;font-size:12px;font-weight:bold;box-shadow:0 6px 20px rgba(0,0,0,0.7);cursor:grab;display:flex;align-items:center;gap:6px;user-select:none';
+    b.innerHTML = '💬 <span id="bubbleBadge" style="color:#22c55e">Chat Live</span>';
+
+    const pipBtn = document.createElement('button');
+    pipBtn.type = 'button';
+    pipBtn.innerText = '🪟 Detacher Bulle (PC/Chrome)';
+    pipBtn.style.cssText = 'width:auto;margin:0;padding:5px 10px;font-size:10px;background:#1e293b;color:#38bdf8;border:1px solid #38bdf8;border-radius:999px;cursor:pointer';
+    pipBtn.onclick = (e) => { e.stopPropagation(); ouvrirFenetreFlottantePip(); };
+
+    let dragging = false, moved = false, sx = 0, sy = 0, ox = 0, oy = 0;
+    const startDrag = (cx, cy) => {
+        dragging = true; moved = false;
+        const rect = wrap.getBoundingClientRect();
+        sx = cx; sy = cy; ox = rect.left; oy = rect.top;
+        wrap.style.right = 'auto'; wrap.style.bottom = 'auto';
+        wrap.style.left = ox + 'px'; wrap.style.top = oy + 'px';
+    };
+    const moveDrag = (cx, cy) => {
+        if (!dragging) return;
+        if (Math.abs(cx - sx) > 5 || Math.abs(cy - sy) > 5) moved = true;
+        wrap.style.left = Math.max(4, Math.min(window.innerWidth - 130, ox + (cx - sx))) + 'px';
+        wrap.style.top = Math.max(4, Math.min(window.innerHeight - 60, oy + (cy - sy))) + 'px';
+    };
+    const endDrag = () => {
+        if (dragging && !moved) {
+            activerMaintienFond();
+            basculerInbox(true);
+            const dr = document.getElementById('inboxPanel');
+            if (dr) dr.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        }
+        dragging = false;
+    };
+    b.addEventListener('mousedown', e => startDrag(e.clientX, e.clientY));
+    window.addEventListener('mousemove', e => moveDrag(e.clientX, e.clientY));
+    window.addEventListener('mouseup', endDrag);
+    b.addEventListener('touchstart', e => { const t = e.touches[0]; startDrag(t.clientX, t.clientY); }, { passive: true });
+    window.addEventListener('touchmove', e => { if (dragging) { const t = e.touches[0]; moveDrag(t.clientX, t.clientY); } }, { passive: true });
+    window.addEventListener('touchend', endDrag);
+
+    wrap.appendChild(b);
+    if ('documentPictureInPicture' in window) wrap.appendChild(pipBtn);
+    document.body.appendChild(wrap);
+    activerMaintienFond();
 }
-function majVisuelBulle() {
-    const b = document.getElementById('picodeBubbleBtn');
-    if (!b) return;
-    if (window._bulleActive) {
-        b.style.borderColor = '#22c55e';
-        b.style.boxShadow = '0 0 15px rgba(34,197,94,0.6)';
-        b.innerHTML = '🟢 <span style="color:#22c55e">Veille Active</span>';
-    } else {
-        b.style.borderColor = '#475569';
-        b.style.boxShadow = '0 6px 20px rgba(0,0,0,0.6)';
-        b.innerHTML = '🫧 <span style="color:#94a3b8">Mode Veille</span>';
-    }
+async function ouvrirFenetreFlottantePip() {
+    if (!('documentPictureInPicture' in window)) return;
+    try {
+        const pipWin = await window.documentPictureInPicture.requestWindow({ width: 340, height: 420 });
+        pipWin.document.body.style.cssText = 'margin:0;padding:10px;background:#0f172a;color:#f8fafc;font-family:sans-serif;font-size:12px';
+        pipWin.document.body.innerHTML = '<div style="font-weight:bold;color:#facc15;margin-bottom:8px">💬 Pi-Code Chat Flottant (En ligne)</div><div id="pipMsgs" style="height:280px;overflow-y:auto;background:#020617;padding:8px;border-radius:8px;border:1px solid #334155;margin-bottom:8px"></div><div style="display:flex;gap:4px"><input id="pipIn" placeholder="Ecrire un message..." style="flex:1;padding:8px;border-radius:6px;border:none;background:#1e293b;color:#fff"><button id="pipSend" style="padding:8px 12px;border-radius:6px;border:none;background:#22c55e;color:#0f172a;font-weight:bold;cursor:pointer">Envoyer</button></div>';
+        const syncPip = () => {
+            if (pipWin.closed) return;
+            const box = pipWin.document.getElementById('pipMsgs');
+            const pid = window._activeThread || Object.keys(window._threads || {})[0];
+            if (pid && window._threads[pid]) {
+                box.innerHTML = '<div style="color:#38bdf8;margin-bottom:4px">Avec : <b>' + escHtml(window._threads[pid].user) + '</b></div>' +
+                    window._threads[pid].msgs.slice(-12).map(m => '<div style="margin:4px 0;padding:5px 7px;border-radius:6px;background:' + (m.dir==='out'?'#1d4ed8':'#1e293b') + '">' + escHtml(m.texte || '🔐 Pi-Code') + ' <small style="opacity:0.7">(' + m.heure + ')</small></div>').join('');
+                box.scrollTop = box.scrollHeight;
+            } else {
+                box.innerHTML = '<span style="color:#94a3b8">Selectionne un contact dans Pi-Code Pro pour discuter ici.</span>';
+            }
+        };
+        pipWin.document.getElementById('pipSend').onclick = async () => {
+            const val = pipWin.document.getElementById('pipIn').value.trim();
+            if (!val) return;
+            document.getElementById('msgIn').value = val;
+            pipWin.document.getElementById('pipIn').value = '';
+            await envoyerClairCible();
+            syncPip();
+        };
+        const tmr = setInterval(() => { if (pipWin.closed) clearInterval(tmr); else syncPip(); }, 1000);
+        syncPip();
+    } catch(e) {}
 }
 async function activerMaintienFond() {
     try {
@@ -1540,7 +1599,6 @@ async function activerMaintienFond() {
             window._wakeLock.addEventListener('release', () => { window._wakeLock = null; });
         }
     } catch(e) {}
-    // Micro-oscillateur inaudible (gain 0.0001) qui empeche Android/iOS de geler l'onglet
     try {
         if (!window._keepAliveAudio) {
             const AC = window.AudioContext || window.webkitAudioContext;
@@ -1558,19 +1616,5 @@ async function activerMaintienFond() {
         }
     } catch(e) {}
 }
-async function basculerBulleActive() {
-    window._bulleActive = !window._bulleActive;
-    localStorage.setItem('picode_bulle_veille', window._bulleActive ? 'on' : 'off');
-    majVisuelBulle();
-    if (window._bulleActive) {
-        await activerMaintienFond();
-        try { if (navigator.vibrate) navigator.vibrate(100); } catch(e) {}
-        document.getElementById('res').innerText = '🟢 Mode Veille Permanente active : ton telephone reste connecte et vibre a chaque message !';
-    } else {
-        if (window._wakeLock) { try { await window._wakeLock.release(); } catch(e) {} window._wakeLock = null; }
-        if (window._keepAliveAudio) { try { await window._keepAliveAudio.close(); } catch(e) {} window._keepAliveAudio = null; }
-        document.getElementById('res').innerText = '🫧 Mode Veille Permanente desactive.';
-    }
-}
 setTimeout(initBulleActive, 800);
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && window._bulleActive) activerMaintienFond(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') activerMaintienFond(); });
