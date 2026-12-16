@@ -733,8 +733,17 @@ async function demanderPermNotif() {
     }
 }
 async function envoyerNotifSysteme(titre, corps, peerId) {
-    if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    const opts = { body: corps, vibrate: Array.of(200, 100, 200), tag: 'picode_' + (peerId || 'sys'), renotify: true, data: { peerId } };
+    if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
+    const opts = {
+        body: corps,
+        icon: 'sceaux/lockss_pro.png',
+        badge: 'sceaux/lockss_pro.png',
+        vibrate: Array.of(250, 100, 250, 100, 300),
+        tag: 'picode_' + (peerId || 'sys'),
+        renotify: true,
+        requireInteraction: true,
+        data: { peerId }
+    };
     try {
         if ('serviceWorker' in navigator) {
             const reg = await navigator.serviceWorker.ready;
@@ -814,6 +823,7 @@ function ajouterMsgThread(peerId, peerName, msgObj, isIncoming) {
     window._threads[peerId].msgs.push(msgObj);
     if (window._threads[peerId].msgs.length > 40) window._threads[peerId].msgs.shift();
     if (isIncoming) {
+        try { if (navigator.vibrate) navigator.vibrate(Array.of(250, 100, 250)); } catch(e) {}
         const eqSon = getEtatPoints().saved.son; if (eqSon) jouerCarillonBoutique(eqSon); else jouerNotifSonore();
         afficherPopupMsg(peerId, window._threads[peerId].user, msgObj);
         const corpsSys = msgObj.type === 'TEXTE' ? msgObj.texte : '🔐 Nouveau Pi-Code chiffre recu';
@@ -1261,7 +1271,7 @@ async function initRadarHybride() {
     if (typeof mqtt === 'undefined') { setTimeout(initRadarHybride, 1500); return; }
     if (window._mqttClient && window._mqttClient.connected) return;
     const myPub = await getMonPubId(), canal = getCanalRadar();
-    const cl = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {clientId:'picode_' + myPub + '_' + Math.floor(Math.random()*99999), keepalive: 25, reconnectPeriod: 3000});
+    const cl = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {clientId:'picode_' + myPub + '_' + Math.floor(Math.random()*99999), keepalive: 10, reconnectPeriod: 1500});
     window._mqttClient = cl;
     cl.on('connect', async () => {
         const curPub = await getMonPubId();
@@ -1490,3 +1500,77 @@ async function activerAntiVeilleMobile() {
 }
 document.addEventListener('click', activerAntiVeilleMobile, { once: false });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') activerAntiVeilleMobile(); });
+
+setInterval(() => {
+    if (localStorage.getItem('picode_radar') !== 'off' && window._mqttClient && window._mqttClient.connected && window._myPubId) {
+        try { window._mqttClient.publish(getCanalRadar() + '/ping/' + window._myPubId, '1', { qos: 0 }); } catch(e) {}
+    }
+}, 8000);
+
+// === BULLE FLOTTANTE ANTI-VEILLE & MAINTIEN EN ARRIERE-PLAN ===
+window._bulleActive = localStorage.getItem('picode_bulle_veille') === 'on';
+function initBulleActive() {
+    if (document.getElementById('picodeBubbleBtn')) return;
+    const b = document.createElement('div');
+    b.id = 'picodeBubbleBtn';
+    b.onclick = basculerBulleActive;
+    b.title = 'Maintenir Pi-Code Pro actif en permanence (anti-veille)';
+    b.style.cssText = 'position:fixed;bottom:16px;right:16px;z-index:9997;background:#0f172a;border:2px solid #38bdf8;color:#f8fafc;padding:8px 12px;border-radius:999px;font-size:11px;font-weight:bold;box-shadow:0 6px 20px rgba(0,0,0,0.6);cursor:pointer;display:flex;align-items:center;gap:6px;user-select:none';
+    document.body.appendChild(b);
+    majVisuelBulle();
+    if (window._bulleActive) activerMaintienFond();
+}
+function majVisuelBulle() {
+    const b = document.getElementById('picodeBubbleBtn');
+    if (!b) return;
+    if (window._bulleActive) {
+        b.style.borderColor = '#22c55e';
+        b.style.boxShadow = '0 0 15px rgba(34,197,94,0.6)';
+        b.innerHTML = '🟢 <span style="color:#22c55e">Veille Active</span>';
+    } else {
+        b.style.borderColor = '#475569';
+        b.style.boxShadow = '0 6px 20px rgba(0,0,0,0.6)';
+        b.innerHTML = '🫧 <span style="color:#94a3b8">Mode Veille</span>';
+    }
+}
+async function activerMaintienFond() {
+    try {
+        if ('wakeLock' in navigator && !window._wakeLock) {
+            window._wakeLock = await navigator.wakeLock.request('screen');
+            window._wakeLock.addEventListener('release', () => { window._wakeLock = null; });
+        }
+    } catch(e) {}
+    // Micro-oscillateur inaudible (gain 0.0001) qui empeche Android/iOS de geler l'onglet
+    try {
+        if (!window._keepAliveAudio) {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            const ctx = new AC();
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.frequency.value = 120;
+            gain.gain.value = 0.0001;
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start();
+            window._keepAliveAudio = ctx;
+        } else if (window._keepAliveAudio.state === 'suspended') {
+            await window._keepAliveAudio.resume();
+        }
+    } catch(e) {}
+}
+async function basculerBulleActive() {
+    window._bulleActive = !window._bulleActive;
+    localStorage.setItem('picode_bulle_veille', window._bulleActive ? 'on' : 'off');
+    majVisuelBulle();
+    if (window._bulleActive) {
+        await activerMaintienFond();
+        try { if (navigator.vibrate) navigator.vibrate(100); } catch(e) {}
+        document.getElementById('res').innerText = '🟢 Mode Veille Permanente active : ton telephone reste connecte et vibre a chaque message !';
+    } else {
+        if (window._wakeLock) { try { await window._wakeLock.release(); } catch(e) {} window._wakeLock = null; }
+        if (window._keepAliveAudio) { try { await window._keepAliveAudio.close(); } catch(e) {} window._keepAliveAudio = null; }
+        document.getElementById('res').innerText = '🫧 Mode Veille Permanente desactive.';
+    }
+}
+setTimeout(initBulleActive, 800);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && window._bulleActive) activerMaintienFond(); });
