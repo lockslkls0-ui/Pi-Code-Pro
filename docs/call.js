@@ -1,10 +1,7 @@
 // === MODULE APPEL AUDIO & VIDEO P2P WEBRTC (ISOLE & SANS SERVEUR) ===
 (function() {
     const ICE_CFG = {
-        iceServers: Array.of(
-            { urls: 'stun:https://cloudflare.com' },
-            { urls: 'stun:https://cloudflare.com' }
-        )
+        iceServers: Array.of({ urls: "stun:stun.cloudflare.com:3478" })
     };
 
     window._rtcPeer = null;
